@@ -72,8 +72,10 @@ summary { cursor: pointer; color: var(--color-progressive, #36c); }
 .charts > .facts { max-width: none; align-self: start; }
 .chart { position: relative; height: 280px; margin-bottom: 16px; }
 
-#docs .information-container, #docs .scheme-container, #docs .opblock-tag { display: none; }
-#docs .wrapper { padding: 0; }
+#docs .opblock-tag { display: none; }
+#docs .wrapper, #docs .scheme-container { padding: 0; }
+#docs .info { margin: 0 0 16px; }
+#docs .scheme-container { margin: 0 0 24px; background: none; box-shadow: none; }
 [data-theme=dark] #docs { filter: invert(.88) hue-rotate(180deg); color-scheme: light; }
 
 @media (max-width: 640px) {
