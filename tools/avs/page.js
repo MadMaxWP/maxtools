@@ -5,7 +5,7 @@ const undo = '#6485d1', rollback = '#d97b29';
 const pie = [undo, rollback, '#2f9e77', '#9f6bc2', '#c2a11d', '#c95b7c', '#8f959c'];
 const kinds = [['undo', 'mw-undo'], ['rollback', 'mw-rollback']];
 const number = (id, label) => ({ id, label, kind: 'number' });
-const wikiColumns = [{ id: 'wiki', label: 'Wiki' }, number('total', 'Total'), number('undo', 'Undo'), number('rollback', 'Rollback'), number('month', 'Last 30 days')];
+const wikiColumns = [{ id: 'wiki', label: 'Project' }, number('total', 'Total'), number('undo', 'Undo'), number('rollback', 'Rollback'), number('month', 'Last 30 days')];
 const sumColumns = [{ id: 'when', label: 'When' }, number('undo', 'Undo'), number('rollback', 'Rollback'), number('total', 'Total')];
 const boardColumns = [{ id: 'title', label: 'Page' }, number('count', 'Edits')];
 
@@ -56,9 +56,9 @@ export default {
     return { tool, all, summary, best, sumColumns, wikis, periods, top, bars, edits, share, copied, columns, num, board, wikiUrl, pie, kinds, undo, rollback, wikiColumns, boardColumns };
   },
   template: `
-<tool-form :tool="tool" recent note="This can take a minute for users with edits on many wikis.">
+<tool-form :tool="tool" recent note="This can take a minute for users with edits on many projects.">
   <cdx-field><template #label>Username</template><cdx-text-input v-model="tool.form.user"/></cdx-field>
-  <cdx-field optional optional-flag="(optional)"><template #label>Only on these wikis</template><cdx-text-input v-model="tool.form.wikis" autocapitalize="off" spellcheck="false"/><template #help-text>Like enwiki, metawiki. Empty for all wikis.</template></cdx-field>
+  <cdx-field optional optional-flag="(optional)"><template #label>Only on these projects</template><cdx-text-input v-model="tool.form.wikis" autocapitalize="off" spellcheck="false"/><template #help-text>Like enwiki, metawiki. Empty for all projects.</template></cdx-field>
 </tool-form>
 <template v-if="tool.data">
   <cdx-message v-if="tool.data.failed.length" type="warning">Could not check {{ tool.data.failed.join(', ') }}.</cdx-message>
@@ -78,11 +78,11 @@ export default {
     </div>
     <div class="charts">
       <section><h3>Undo and rollback</h3><chart-box type="pie" :labels="['Undo', 'Rollback']" :sets="[{ data: [all.undo, all.rollback], backgroundColor: [undo, rollback] }]" label="Undos and rollbacks"/></section>
-      <section v-if="wikis.length > 1"><h3>On each wiki</h3><chart-box type="pie" :labels="top.map(x => x[0])" :sets="[{ data: top.map(x => x[1]), backgroundColor: pie }]" label="Wikis"/></section>
+      <section v-if="wikis.length > 1"><h3>On each project</h3><chart-box type="pie" :labels="top.map(x => x[0])" :sets="[{ data: top.map(x => x[1]), backgroundColor: pie }]" label="Projects"/></section>
       <section v-for="[name, , list] in periods.slice().reverse()" :key="name"><h3>{{ name }}</h3><chart-box type="bar" :labels="list.map(p => p.key)" :sets="bars(list)" :label="name"/></section>
     </div>
-    <h2>Wikis</h2>
-    <data-table :columns="tool.data.last ? wikiColumns : wikiColumns.slice(0, 4)" :rows="wikis" file="undos-and-rollbacks" caption="Wikis">
+    <h2>Projects</h2>
+    <data-table :columns="tool.data.last ? wikiColumns : wikiColumns.slice(0, 4)" :rows="wikis" file="undos-and-rollbacks" caption="Projects">
       <template #wiki="{ item }"><a :href="tool.data.urls[item]">{{ item }}</a></template>
       <template v-for="[kind, tag] in kinds" :key="kind" #[kind]="{ row }"><a v-if="row[kind]" :href="edits(row.wiki, tag)">{{ num(row[kind]) }}</a><template v-else>0</template></template>
     </data-table>
