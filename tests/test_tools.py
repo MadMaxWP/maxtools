@@ -6,8 +6,9 @@ import settings
 settings.secret_key = "test"
 
 from app import app
-from core import auth, pages, wiki
+from core import apis, auth, cache, pages, wiki
 from core.errors import Problem
+from core.wikitext import pieces
 from reports.prod_summary import tool as prod
 from tools.ip_range_calculator import tool as ip_range
 from tools.stats_for_ral import tool as ral
@@ -55,12 +56,61 @@ class Tests(unittest.TestCase):
         self.assertEqual(wiki.username({"user": " some_user "}), "Some user")
 
     def test_prod(self):
-        text = "{{Proposed deletion/dated|concern=No\nsources|timestamp=20260101000000}}"
+        text = "{{Proposed deletion/dated|concern=Fails [[WP:GNG|notability]]|timestamp=20260101000000|nom=Max}}"
         with patch.object(wiki, "api_all", return_value=[{"categorymembers": [{"title": "A"}, {"title": "B"}]}]), \
-                patch.object(wiki, "texts", return_value={"A": text, "B": "nothing"}):
-            self.assertEqual(prod.run({})["rows"], [
-                {"title": "A", "reason": "No sources", "kind": "PROD", "since": "2026-01-01T00:00:00Z", "until": "2026-01-08T00:00:00Z"},
-            ])
+                patch.object(wiki, "texts", return_value={"A": text, "B": "nothing"}), \
+                patch.object(wiki, "short_descriptions", return_value={"A": "First letter", "B": ""}):
+            found = prod.run({})
+        self.assertEqual(found["odd"], ["B"])
+        self.assertEqual(found["rows"], [{
+            "title": "A", "kind": "PROD", "parts": [["Fails ", ""], ["notability", "https://en.wikipedia.org/wiki/WP:GNG"]],
+            "reason": "Fails notability", "by": "Max", "tags": 1, "since": "2026-01-01T00:00:00Z", "until": "2026-01-08T00:00:00Z", "short": "First letter",
+        }])
+
+    def test_links(self):
+        en = "https://en.wikipedia.org/wiki/"
+        for text, found in {
+            "see WP:GNG.": [["see ", ""], ["WP:GNG", en + "WP:GNG"], [".", ""]],
+            "[[:fr:Paris]]": [["fr:Paris", en + "fr:Paris"]],
+            "[[#History]]": [["#History", en + "A#History"]],
+            "'''[[B]]''' &amp; {{tl|C}}": [["B", en + "B"], [" & ", ""], ["{{C}}", en + "Template:C"]],
+            "[https://a.org b] [javascript:x y]": [["b", "https://a.org"], [" [javascript:x y]", ""]],
+        }.items():
+            self.assertEqual(pieces(text, "A"), found)
+
+    def test_cache(self):
+        calls = []
+        make = lambda args: calls.append(args) or {"n": len(calls)}
+        for fresh, seconds, n in ((False, 60, 1), (False, 60, 1), (True, 60, 1), (False, 60, 1)):
+            self.assertIn(f'"n": {n}', cache.answer("/t", {"user": "A"}, seconds, make, fresh).decode())
+        cache.kept[("/t", ("user", "A"))]["at"] -= 90
+        self.assertIn('"n": 2', cache.answer("/t", {"user": "A"}, 60, make, True).decode())
+        self.assertEqual([x["form"] for x in cache.recent("/t")], [{"user": "A"}])
+        cache.kept[("/t", ("user", "A"))]["until"] = 0
+        self.assertEqual(cache.recent("/t"), [])
+
+    def test_recent(self):
+        self.assertEqual(self.web.get("/tools/avs/recent").json, [])
+        for url in ("/tools/proxy-checker/", "/tools/global-page-creations/", "/reports/g13/"):
+            self.assertEqual(self.web.get(url + "recent").status_code, 404)
+
+    def test_other_tools(self):
+        page = self.web.get("/").get_data(as_text=True)
+        for name, *_ in settings.others:
+            self.assertIn(f"https://{name}.toolforge.org/", page)
+
+    def test_api(self):
+        paths = self.web.get("/api/openapi.json").json["paths"]
+        self.assertEqual(set(paths), {"/" + name for name in apis.apis})
+        self.assertEqual(self.web.get("/api/v1/ip-range?ips=192.0.2.1,192.0.2.200").json["range"], "192.0.2.0/24")
+        self.assertEqual(self.web.get("/api/v1/ip-range").status_code, 400)
+        self.assertEqual(self.web.get("/api/v1/nope").status_code, 404)
+
+    def test_login_page(self):
+        self.assertIn(b"/login/start?next=/users/", self.web.get("/login?next=/users/").data)
+        self.assertNotIn(b"evil", self.web.get("/login?next=//evil.org").data)
+        self.assertIn(b"Only Max can see them", self.web.get("/login").data)
+        self.assertEqual(self.web.get("/oauth-callback").location, "/login?failed")
 
     def test_ral_peak(self):
         from datetime import date
