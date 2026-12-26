@@ -4,7 +4,7 @@
 <h2>{{ name }}</h2>
 <ul class="list">
   {% for t in list %}
-  <li><a href="{{ t.url }}">{{ t.title }}</a>{% if t.login and not user %} <span class="small">login needed</span>{% endif %}<p>{{ t.about }}</p></li>
+  <li><a href="{{ t.url }}">{{ t.title }}</a>{% set notes = [t.where, t.note, "login needed" if t.login and not user]|select|join(", ") %}{% if notes %} <span class="small">{{ notes }}</span>{% endif %}<p>{{ t.about }}</p></li>
   {% endfor %}
 </ul>
 {% endfor %}
