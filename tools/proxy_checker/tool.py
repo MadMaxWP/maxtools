@@ -8,6 +8,9 @@ from core.errors import Problem
 
 title = "Proxy checker"
 about = "Is an IP a proxy or VPN, where is it from and is it globally blocked."
+where = "Global"
+fields = ("ip",)
+keep = 600
 
 
 def run(args):
