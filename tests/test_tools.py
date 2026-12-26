@@ -136,9 +136,12 @@ class Tests(unittest.TestCase):
             (5, [edit(5, 0)], "delete", [0, 5]), (9, [edit(5, 0, True)], "delete", []), (6, [edit(5, 4), edit(6, 5)], "revert", [4, 6]),
             (9, [edit(5, 4, True)], "reverted", []), (9, [edit(5, 4, True), edit(7, 6)], "check", [6, 7]),
         ):
-            p = {"id": 1, "latest": latest, "edits": edits}
+            p = {"id": 1, "ns": 0, "latest": latest, "edits": edits}
             self.assertEqual((cleanup.state(p), cleanup.diff(p)), (state, diff))
         self.assertEqual(cleanup.state({"id": 0, "edits": [edit(5, 0)]}), "deleted")
+        for ns in (1, 3, 2600):
+            self.assertEqual(cleanup.state({"id": 1, "ns": ns, "latest": 5, "edits": [edit(5, 0)]}), "talk")
+        self.assertEqual(cleanup.state({"id": 1, "ns": 3, "latest": 9, "edits": [edit(5, 4, True)]}), "reverted")
 
     def test_cleanup_items(self):
         self.assertEqual(items.describe("/* wbsetsitelink-add:1|frwiki */ Paris"), {"what": "added link", "wiki": "frwiki", "text": "Paris"})
