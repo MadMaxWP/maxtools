@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block head %}
+<script type="importmap">
+{"imports": {"vue": {{ assets.vue|tojson }}, "@wikimedia/codex": {{ assets.codex|tojson }}, "@wikimedia/codex-icons": {{ assets.icons|tojson }}, "kit": "/js/kit.js?v={{ v }}"}}
+</script>
+{% endblock %}
+{% block main %}
+<h1>{{ title }}</h1>
+<div id="app"><div class="cdx-progress-indicator loading"><span class="cdx-progress-indicator__indicator" role="progressbar" aria-label="Loading"></span></div></div>
+<noscript><p class="empty">This page needs JavaScript.</p></noscript>
+<script type="application/json" id="page">{{ page|tojson }}</script>
+<script type="module" src="/js/main.js?v={{ v }}"></script>
+{% endblock %}
