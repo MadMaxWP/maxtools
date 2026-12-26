@@ -8,6 +8,6 @@ export default {
 <tool-form :tool="tool" button="Get the list" note="This takes a few minutes."/>
 <template v-if="tool.data">
   <h2>{{ plural(tool.data.rows.length, 'draft') }}</h2>
-  <data-table :columns="columns" :rows="tool.data.rows" caption="Drafts"><template #title="{ item }"><a :href="enwiki(item)">{{ item }}</a></template></data-table>
+  <data-table :columns="columns" :rows="tool.data.rows" file="g13" caption="Drafts"><template #title="{ item }"><a :href="enwiki(item)">{{ item }}</a></template></data-table>
 </template>`
 };
