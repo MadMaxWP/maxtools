@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block main %}
+<h1>Log in</h1>
+{% if failed %}<div class="cdx-message cdx-message--block cdx-message--error" role="alert"><span class="cdx-message__icon"></span><div class="cdx-message__content">The login did not work. Please try again.</div></div>{% endif %}
+<p class="text">{% if after != "/" %}You need to log in to open this page. {% endif %}Your username and the time of your last login are saved. Only {{ admins|join(' and ') }} can see them, and they are removed after 1 week.</p>
+<p><a class="cdx-button cdx-button--fake-button cdx-button--fake-button--enabled cdx-button--action-progressive cdx-button--weight-primary" href="/login/start?next={{ after|urlencode }}">Log in with Wikimedia</a></p>
+{% endblock %}
