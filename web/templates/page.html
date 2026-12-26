@@ -5,7 +5,7 @@
 </script>
 {% endblock %}
 {% block main %}
-<h1>{{ title }}</h1>
+<h1>{{ title }}{% if where %} <span class="small">{{ where }}</span>{% endif %}</h1>
 <div id="app"><div class="cdx-progress-indicator loading"><span class="cdx-progress-indicator__indicator" role="progressbar" aria-label="Loading"></span></div></div>
 <noscript><p class="empty">This page needs JavaScript.</p></noscript>
 <script type="application/json" id="page">{{ page|tojson }}</script>
