@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pymysql
 import requests
-from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, send_from_directory
+from flask import Blueprint, Response, abort, current_app, jsonify, redirect, render_template, request, send_from_directory
 
 import settings
-from core import auth, version
+from core import auth, cache, version, wiki
 from core.errors import Problem
 
 bp = Blueprint("pages", __name__)
@@ -43,9 +43,13 @@ def login_needed(tool):
     return getattr(tool, "login", False)
 
 
-def show(title, script, data=None):
+def where(tool):
+    return getattr(tool, "where", "")
+
+
+def show(title, script, data=None, where=""):
     page = {"script": f"{script}?v={files}", "chart": settings.assets["chart"], "data": data}
-    return render_template("page.html", title=title, page=page)
+    return render_template("page.html", title=title, page=page, where=where)
 
 
 @bp.app_context_processor
@@ -68,9 +72,11 @@ def headers(resp):
 @bp.route("/")
 def home():
     groups = [(name, sorted(
-        ({"url": url, "title": t.title, "about": t.about, "login": login_needed(t)} for url, t in tools.items() if url.startswith(f"/{folder}/")),
+        ({"url": url, "title": t.title, "about": t.about, "where": where(t), "login": login_needed(t)} for url, t in tools.items() if url.startswith(f"/{folder}/")),
         key=lambda t: t["title"].lower(),
     )) for folder, name in settings.sections.items()]
+    others = [{"url": f"https://{name}.toolforge.org/", "title": name, "about": about, "where": on, "note": note} for name, about, on, note in settings.others]
+    groups.insert(1, ("Other tools", others))
     return render_template("home.html", groups=groups)
 
 
@@ -83,7 +89,7 @@ def tool_page(section, name):
             return auth.to_login()
         if auth.user() in settings.blocked:
             abort(403)
-    return show(tool.title, url + "page.js")
+    return show(tool.title, url + "page.js", where=where(tool))
 
 
 @bp.route(f"/<any({names}):section>/<name>/page.js")
@@ -102,13 +108,29 @@ def run(section, name):
         if auth.user() in settings.blocked:
             return jsonify({"error": "You can't use this page."}), 403
     try:
-        return jsonify(tool.run(request.values))
+        seconds = getattr(tool, "keep", 0)
+        # a token opens an old saved result
+        if not seconds or request.values.get("token"):
+            return jsonify(tool.run(request.values))
+        args = {k: " ".join(request.values.get(k, "").split()) for k in tool.fields}
+        if "user" in args:
+            args["user"] = wiki.username(args)
+        return Response(cache.answer(request.path, args, seconds, tool.run, "fresh" in request.values), mimetype="application/json")
     except Problem as e:
         return jsonify({"error": str(e)}), e.status
     except (requests.RequestException, pymysql.Error) as e:
         current_app.logger.exception(request.path)
         what = "database" if isinstance(e, pymysql.Error) else "wiki"
         return jsonify({"error": f"The {what} did not answer. Please try again."}), 502
+
+
+# searches that are still kept, only for tools with recent = True
+@bp.route(f"/<any({names}):section>/<name>/recent")
+def recent(section, name):
+    url = f"/{section}/{name}/"
+    if not getattr(tools.get(url), "recent", False):
+        abort(404)
+    return jsonify(cache.recent(url + "run"))
 
 
 @bp.route("/users/")
@@ -141,7 +163,6 @@ def old_tasks():
 @bp.app_errorhandler(403)
 @bp.app_errorhandler(404)
 @bp.app_errorhandler(500)
-@bp.app_errorhandler(502)
 def failed(e):
-    said = {403: "You can't open this page.", 404: "There is no such page.", 502: "The login did not work. Please try again."}
+    said = {403: "You can't open this page.", 404: "There is no such page."}
     return render_template("message.html", text=said.get(e.code, "Something went wrong. Please try again.")), e.code
