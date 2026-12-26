@@ -138,9 +138,16 @@ def maker(p):
     return next((e["user"] for e in p["edits"] if e["parent"] == 0), "")
 
 
+# 2600 is topic pages
+def is_talk(ns):
+    return ns > 0 and ns % 2 == 1 or ns == 2600
+
+
 def state(p):
     if not p["id"]:
         return "deleted"
+    if is_talk(p["ns"]):
+        return "reverted" if all(e["reverted"] for e in p["edits"]) else "talk"
     if maker(p):
         return "delete"
     if any(e["id"] == p["latest"] for e in p["edits"]):
