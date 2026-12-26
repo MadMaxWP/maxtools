@@ -5,6 +5,9 @@ from core.errors import Problem
 
 title = "xWikiness"
 about = "How a user's edits are spread over the wikis."
+where = "Global"
+fields = ("user",)
+keep = 600
 
 
 # 0 when every wiki has the same number of edits, 1 when one has them all
