@@ -1,3 +1,4 @@
+import time
 from contextlib import contextmanager
 from datetime import timedelta
 from functools import wraps
@@ -9,12 +10,13 @@ from flask import Blueprint, abort, current_app, redirect, render_template, requ
 
 import settings
 from core import db
-from core.wiki import iso, meta, now
+from core.wiki import global_user, iso, meta, now
 
 bp = Blueprint("auth", __name__)
 
 # users are forgotten this long after their last login
 keep_days = 7
+known = {}
 
 
 def user():
@@ -23,6 +25,14 @@ def user():
 
 def is_admin():
     return user() in settings.admins
+
+
+# global groups of the user, asked again after 10 minutes
+def groups():
+    now, name = time.time(), user()
+    if name not in known or now - known[name][0] > 600:
+        known[name] = now, global_user(name, "groups").get("groups", [])
+    return known[name][1]
 
 
 def handshaker():
