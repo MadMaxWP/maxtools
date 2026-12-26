@@ -4,6 +4,8 @@ from core.wiki import iso
 
 title = "Bot tasks"
 about = "Jobs of my bots, when they ran and when they run next."
+fields = ()
+keep = 60
 
 
 def run(args):
