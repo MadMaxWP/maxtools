@@ -1,10 +1,15 @@
 import json
+from datetime import timedelta
 
 from core import db, wiki
 from core.errors import Problem
 
 title = "Anti-vandalism statistics"
-about = "A user's undos and rollbacks on all wikis."
+about = "A user's undos and rollbacks."
+where = "Global"
+fields = ("user", "wikis")
+keep = 86400
+recent = True
 
 # places where vandalism is reported: wiki, namespace, title
 boards = [
@@ -25,8 +30,12 @@ boards = [
     ("enwikivoyage", 4, "Wikivoyage:Ongoing vandalism"),
 ]
 
+# days in the summary
+last = (7, 30, 90, 365)
+
 months = """
-    SELECT LEFT(rev_timestamp, 6), SUM(ctd_name = 'mw-undo'), SUM(ctd_name = 'mw-rollback')
+    SELECT LEFT(rev_timestamp, 6), SUM(ctd_name = 'mw-undo'), SUM(ctd_name = 'mw-rollback'), MIN(rev_timestamp), MAX(rev_timestamp),
+        """ + ", ".join(f"SUM(ctd_name = 'mw-{tag}' AND rev_timestamp >= %s)" for _ in last for tag in ("undo", "rollback")) + """
     FROM revision_userindex
     JOIN change_tag ON ct_rev_id = rev_id
     JOIN change_tag_def ON ctd_id = ct_tag_id
@@ -54,18 +63,23 @@ def run(args):
         if not urls:
             raise Problem("The user has no edits on these wikis.", 404)
 
+    since = [(wiki.now() - timedelta(days=n)).strftime("%Y%m%d%H%M%S") for n in last for _ in range(2)]
+
     def ask(conn, w):
         reports = {}
         for board, ns, page in boards:
             if board == w:
                 key = (page.split(":", 1)[1] if ns else page).replace(" ", "_")
                 reports[page] = db.rows(conn, on_board, (name, ns, key))[0][0]
-        return db.rows(conn, months, (name,)), reports
+        return db.rows(conn, months, (*since, name)), reports
 
     answers, failed = db.on_wikis(urls, ask)
+    times = [m for found, _ in answers.values() for m in found]
+    latest = {w: [int(sum(m[5 + i] for m in found)) for i in range(2 * len(last))] for w, (found, _) in answers.items() if found}
     return {
-        "user": name, "at": wiki.iso(wiki.now()), "urls": urls, "failed": failed, "none": none,
-        "rows": [[w, m[:4] + "-" + m[4:], int(undo), int(rollback)] for w, (found, _) in answers.items() for m, undo, rollback in found],
+        "user": name, "urls": urls, "failed": failed, "none": none,
+        "rows": [[w, m[:4] + "-" + m[4:], int(undo), int(rollback)] for w, (found, _) in answers.items() for m, undo, rollback, *_ in found],
+        "last": last, "recent": latest, "first": wiki.iso(min((m[3] for m in times), default="")), "latest": wiki.iso(max((m[4] for m in times), default="")),
         "reports": [
             {"title": page, "wiki": w, "count": answers[w][1][page] if w in answers else 0}
             for w, _, page in boards if w not in failed and (not only or w in only)
