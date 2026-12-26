@@ -1,3 +1,4 @@
+import time
 from datetime import datetime, timezone
 from urllib.parse import quote
 
@@ -16,6 +17,8 @@ def api(site, **params):
         site + "/w/api.php", data={"action": "query", "format": "json", "formatversion": 2, **params},
         headers={"User-Agent": settings.user_agent}, timeout=30,
     )
+    if r.status_code == 429:
+        raise Problem("Too many requests to the wiki right now. Please try again in a minute.", 503)
     r.raise_for_status()
     data = r.json()
     if "error" in data:
@@ -39,6 +42,25 @@ def texts(site, titles):
         for page in query["pages"]:
             if page.get("revisions"):
                 found[page["title"]] = page["revisions"][0]["slots"]["main"].get("content", "")
+    return found
+
+
+# english wikipedia only gives its own descriptions, the others come from wikidata
+def short_descriptions(titles, name="enwiki", site=enwiki):
+    found = dict.fromkeys(titles, "")
+    for i in range(0, len(titles), 50):
+        query = api(site, prop="description", titles="|".join(titles[i:i + 50]))["query"]
+        real = {t: t for t in titles[i:i + 50]} | {n["from"]: n["to"] for n in query.get("normalized", [])}
+        texts = {p["title"]: p["description"] for p in query["pages"] if p.get("description")}
+        missing = [p["title"] for p in query["pages"] if p["title"] not in texts and "missing" not in p and "invalid" not in p]
+        if missing:
+            items = api("https://www.wikidata.org", action="wbgetentities", sites=name, titles="|".join(missing),
+                        props="descriptions|sitelinks", languages="en", sitefilter=name)["entities"]
+            for item in items.values():
+                if name in item.get("sitelinks", {}) and "en" in item.get("descriptions", {}):
+                    texts[item["sitelinks"][name]["title"]] = item["descriptions"]["en"]["value"]
+        for title in titles[i:i + 50]:
+            found[title] = texts.get(real[title], "")
     return found
 
 
@@ -66,6 +88,8 @@ def page_url(site, title):
 def iso(value):
     if not value:
         return ""
+    if isinstance(value, time.struct_time):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", value)
     if isinstance(value, str):
         value = datetime.strptime(value, "%Y%m%d%H%M%S")
     return value.strftime("%Y-%m-%dT%H:%M:%SZ")
