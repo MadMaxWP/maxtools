@@ -61,6 +61,12 @@ export default {
         && (user.value === 'all' || p.users[user.value]) && (p.title.toLowerCase().includes(f) || label(p).toLowerCase().includes(f))).map(p => ({ ...p, url: at(p) }));
     });
     const groups = computed(() => parts.map(([states, title, text, open]) => ({ title, text, open, rows: rows.value.filter(r => states.includes(r.state)) })).filter(g => g.rows.length));
+    const left = computed(() => {
+      const n = states => tool.data.pages.filter(p => states.includes(p.state)).length;
+      const [made, live, both, talk, done] = [n(['delete']), n(['revert']), n(['check']), n(['talk']), n(['reverted', 'deleted'])];
+      const words = [made && num(made) + ' they made', live && num(live) + ' with a live edit', both && num(both) + ' that others edited too'].filter(Boolean);
+      return (words.length ? plural(made + live + both, 'page') + ' left: ' + words.join(', ') + '.' : talk ? 'Only talk pages left.' : 'Nothing left to clean up.') + (talk ? ' ' + plural(talk, 'talk page') + '.' : '') + (done ? ' ' + num(done) + ' done.' : '');
+    });
     const labels = computed(() => Object.fromEntries(tool.data.items.map(i => [i.id, i.label])));
     const label = p => (p.wiki === 'wikidatawiki' && labels.value[p.title]) || '';
     const list = async () => {
@@ -78,7 +84,7 @@ export default {
     const pairs = computed(() => tool.data.compare.pairs.map(p => ({ ...p, who: p.a + ' and ' + p.b })));
     const checked = name => tool.data.users.some(u => u.user === name);
     return {
-      tool, tab, wiki, user, find, copied, wikis, people, rows, groups, list, csv, label, actions, at, names, colors, num, plural, gap, steps, pairs, add, central, checked, hours, clock,
+      tool, tab, wiki, user, find, copied, wikis, people, rows, groups, left, list, csv, label, actions, at, names, colors, num, plural, gap, steps, pairs, add, central, checked, hours, clock,
       wikidata, wikiUrl, pageColumns, sharedColumns, pairColumns
     };
   },
@@ -89,6 +95,12 @@ export default {
 <template v-if="tool.data">
   <cdx-message v-for="s in tool.data.skipped" :key="s.user" type="warning">{{ s.user }} was skipped: {{ s.why }}.</cdx-message>
   <cdx-message v-if="tool.data.failed.length" type="warning">Could not check {{ tool.data.failed.join(', ') }}.</cdx-message>
+  <ul class="list accounts">
+    <li v-for="u in tool.data.users" :key="u.user"><a :href="central(u.user)">{{ u.user }}</a> <cdx-info-chip :status="u.locked ? 'success' : 'warning'">{{ u.locked ? 'Locked' : 'Not locked' }}</cdx-info-chip>
+      <p>{{ plural(u.edits, 'edit') }} on {{ plural(u.wikis, 'project') }}<template v-if="u.registered">, registered <time-ago :at="u.registered"/></template><template v-if="u.groups.length">, {{ u.groups.join(', ') }}</template>.
+        <template v-if="u.blocked.length > 5"><details><summary>Blocked on {{ plural(u.blocked.length, 'project') }}</summary>{{ u.blocked.join(', ') }}</details></template><template v-else-if="u.blocked.length">Blocked on {{ u.blocked.join(', ') }}.</template><template v-else>Not blocked anywhere.</template></p></li>
+  </ul>
+  <p class="left">{{ left }}</p>
   <cdx-tabs v-model:active="tab" class="tabs">
     <cdx-tab name="pages" label="Pages">
       <p class="small">Good edits are listed too, look before you act.</p>
@@ -99,7 +111,6 @@ export default {
         <cdx-button v-if="groups.some(g => g.open)" @click="list">{{ copied || 'Copy list' }}</cdx-button>
       </div>
       <p v-if="!groups.length" class="empty">No pages found.</p>
-      <p v-else-if="!groups.some(g => g.open)" class="empty">Nothing left to clean up.</p>
       <details v-for="g in groups" :key="g.title" class="part" :open="g.open">
         <summary><h2>{{ g.title }} ({{ num(g.rows.length) }})</h2></summary>
         <p class="small">{{ g.text }}</p>
@@ -146,19 +157,6 @@ export default {
         <template #gap="{ item }">{{ gap(item) }}</template>
         <template #edits="{ row }"><details><summary>{{ plural(row.edits.length, 'edit') }} by {{ plural(row.users.length, 'account') }}</summary><div v-for="e in steps(row)" :key="e.id">{{ e.user }}, <time-ago :at="e.at"/><template v-if="e.after">, {{ e.after }} later</template></div></details></template>
       </data-table>
-    </cdx-tab>
-
-    <cdx-tab name="users" label="Accounts">
-      <section v-for="u in tool.data.users" :key="u.user" class="item">
-        <h3><a :href="central(u.user)">{{ u.user }}</a> <cdx-info-chip v-if="u.locked" status="error">Locked</cdx-info-chip></h3>
-        <table class="facts"><tbody>
-          <tr><th>Edits</th><td>{{ num(u.edits) }} on {{ plural(u.wikis, 'project') }}</td></tr>
-          <tr><th>Registered</th><td><time-ago :at="u.registered"/></td></tr>
-          <tr><th>Home</th><td>{{ u.home || '-' }}</td></tr>
-          <tr v-if="u.groups.length"><th>Global groups</th><td>{{ u.groups.join(', ') }}</td></tr>
-          <tr><th>Blocked on</th><td>{{ u.blocked.join(', ') || '-' }}</td></tr>
-        </tbody></table>
-      </section>
     </cdx-tab>
   </cdx-tabs>
 </template>`
