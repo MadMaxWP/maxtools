@@ -54,8 +54,6 @@ main .cdx-message { margin: 16px 0; }
 .table td { overflow-wrap: break-word; }
 .table .cdx-table__table-wrapper { overflow-x: auto; }
 .table + .save { margin: -8px 0 16px; font-size: .875rem; }
-.narrow { max-width: 640px; }
-.narrow + .facts { margin-top: 16px; }
 .tight .cdx-table__table { font-size: .8125rem; line-height: 1.4; }
 .tight .cdx-table__table td, .tight .cdx-table__table__sort-button { padding: 8px 6px; font-size: inherit; }
 .tight .cdx-info-chip, .tight .ago { vertical-align: middle; }
@@ -69,8 +67,9 @@ summary { cursor: pointer; color: var(--color-progressive, #36c); }
 .facts th, .facts td { padding: 8px 12px 8px 0; border-top: 1px solid var(--border-color-subtle, #c8ccd1); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .facts th { width: 40%; font-weight: 400; color: var(--color-subtle, #54595d); }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 32px; margin: 16px 0 0; }
-.facts + .charts { margin-top: 32px; }
-.charts section { min-width: 0; }
+.charts + .charts { margin-top: 32px; }
+.charts > * { min-width: 0; margin-bottom: 0; }
+.charts > .facts { max-width: none; align-self: start; }
 .chart { position: relative; height: 280px; margin-bottom: 16px; }
 
 #docs .information-container, #docs .scheme-container, #docs .opblock-tag { display: none; }
