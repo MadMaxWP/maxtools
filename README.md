@@ -48,7 +48,7 @@ These can be added to `tool.py`:
 
 ## Add an API
 
-Put a file in `api` with `about`, `params`, `reply` and `run`, like `api/prod.py`. The file name is the address, `api/global_user.py` is `/api/v1/global-user`. The docs at `/api/` are made from it.
+Put a file in `api` with `about`, `params`, `reply` and `run`, like `api/prod.py`. The file name is the address, `api/ip_range.py` is `/api/v1/ip-range`. The docs at `/api/` are made from it.
 
 ## Files
 
