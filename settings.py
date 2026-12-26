@@ -12,11 +12,11 @@ sections = {"tools": "Tools", "reports": "Reports", "bots": "Bots"}
 
 # other tools on the first page: name, what it does, which wikis, note
 others = [
-    ("arandomtest123", "Backlog drives of WikiProject Unreferenced articles.", "English Wikipedia", ""),
+    ("arandomtest123", "Tools and bot task for WikiProject Unreferenced articles.", "English Wikipedia", ""),
     ("ftools", "Small JavaScript tools for Wikipedia.", "", "maintainer"),
     ("globalgroupsaudit", "Audit of the global groups.", "Global", ""),
     ("globalmassrollback", "Roll back many edits of a user at once.", "Global", ""),
-    ("gs-steward-stats", "What stewards and global sysops did.", "GS", ""),
+    ("gs-steward-stats", "What stewards and global sysops did and are doing.", "GS", ""),
     ("insource", "Find pages by what is in their source.", "Global", ""),
     ("ipcheck", "Find proxies, VPNs and web hosts.", "Global", ""),
     ("nppbrowser", "Find new articles to review.", "English Wikipedia", ""),
