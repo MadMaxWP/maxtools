@@ -8,6 +8,7 @@ import pymysql
 
 import settings
 
+toolsdb = "tools.db.svc.wikimedia.cloud"
 known = {"at": 0, "wikis": {}}
 lock = threading.Lock()
 
@@ -30,7 +31,7 @@ def rows(conn, sql, args=None):
 
 
 def own():
-    return connect("tools.db.svc.wikimedia.cloud", settings.database, settings.toolsdb, 30)
+    return connect(toolsdb, settings.database, settings.toolsdb, 30)
 
 
 def wiki(name, cluster="web", seconds=300):
