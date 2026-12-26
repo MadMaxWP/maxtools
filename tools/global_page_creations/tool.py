@@ -62,7 +62,7 @@ def run(args):
     none = sorted(only - set(urls))
     urls = {w: url for w, url in urls.items() if (not only or w in only) and w not in without}
     if not urls:
-        raise Problem("The user has no edits on these wikis.", 404)
+        raise Problem("The user has no edits on these projects.", 404)
 
     def ask(conn, _):
         return db.rows(conn, sql, values), db.rows(conn, deleted, values) if args.get("gone") else []
