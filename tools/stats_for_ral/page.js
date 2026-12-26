@@ -4,7 +4,7 @@ import { enwiki, num, plural, useTool } from 'kit';
 const block = r => (!r.block ? 'No' : (r.block.sitewide ? 'Sitewide' : 'Partial') + (r.block.until ? '' : ', indefinite'));
 const columns = [
   { id: 'user', label: 'User' }, { id: 'created', label: 'Redirects', kind: 'number' }, { id: 'queue', label: 'Not reviewed', kind: 'number' },
-  { id: 'deleted', label: 'Deleted', kind: 'number' }, { id: 'last', label: 'Last one', kind: 'time' }, { id: 'block', label: 'Blocked', by: block }, { id: 'more', label: '', by: r => r.user }
+  { id: 'deleted', label: 'Deleted', kind: 'number' }, { id: 'last', label: 'Last one', kind: 'time' }, { id: 'block', label: 'Blocked', by: block }, { id: 'more', label: '', file: false }
 ];
 const filters = [{ value: 'all', label: 'All users' }, { value: 'no', label: 'Not blocked' }, { value: 'yes', label: 'Blocked' }];
 
@@ -24,7 +24,7 @@ export default {
 </tool-form>
 <template v-if="tool.data">
   <div class="head"><h2>{{ plural(rows.length, 'user') }}</h2><cdx-select v-model:selected="only" :menu-items="filters" aria-label="Blocked"/></div>
-  <data-table :key="only" :columns="columns" :rows="rows" caption="Users">
+  <data-table :key="only" :columns="columns" :rows="rows" file="ral" caption="Users">
     <template #user="{ item }"><a :href="enwiki('User:' + item)">{{ item }}</a></template>
     <template #block="{ row }">{{ block(row) }}</template>
     <template #more="{ row }"><cdx-button size="small" @click="open = row">Details</cdx-button></template>
