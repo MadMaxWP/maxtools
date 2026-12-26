@@ -72,6 +72,8 @@ summary { cursor: pointer; color: var(--color-progressive, #36c); }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .filters .cdx-select-vue, .filters .cdx-select-vue__handle { min-width: 0; width: 200px; }
 .filters .cdx-search-input { flex: 1; min-width: 180px; }
+.filters .cdx-text-input, .filters .cdx-text-input__input { min-width: 0; }
+.filters .cdx-button { flex: none; }
 .part { margin-top: 24px; }
 .part summary h2 { display: inline; margin: 0; }
 .part > p { margin-bottom: 8px; }
