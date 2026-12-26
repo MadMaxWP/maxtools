@@ -3,8 +3,11 @@ import json
 from core import db, wiki
 
 title = "G13 eligible drafts"
-about = "Drafts on English Wikipedia that nobody has edited for six months."
+about = "Drafts that nobody has edited for six months."
+where = "English Wikipedia"
 login = True
+fields = ()
+keep = 600
 
 # drafts on this page are left out
 ignore_page = "User:Max/G13IGNORE.json"
