@@ -5,7 +5,10 @@ from core import db, wiki
 from core.errors import Problem
 
 title = "Potential RAL candidates"
-about = "Users who create many good redirects on English Wikipedia, for the redirect autopatrol list."
+about = "Users who create many good redirects, for the redirect autopatrol list."
+where = "English Wikipedia"
+fields = ("queue", "created", "deleted")
+keep = 600
 
 in_queue = """
     SELECT rev_actor, COUNT(*)
