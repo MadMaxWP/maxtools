@@ -10,11 +10,6 @@ where = "Global"
 fields = ("user", "ns", "kind", "since", "until", "wikis", "without", "gone")
 keep = 3600
 
-# these names work on every wiki
-prefixes = {
-    1: "Talk:", 2: "User:", 3: "User talk:", 4: "Project:", 5: "Project talk:", 6: "File:", 7: "File talk:", 10: "Template:",
-    11: "Template talk:", 14: "Category:", 15: "Category talk:", 100: "Portal:", 118: "Draft:", 119: "Draft talk:",
-}
 most = 50000
 
 
@@ -69,12 +64,12 @@ def run(args):
 
     answers, failed = db.on_wikis(urls, ask)
     rows = [{
-        "wiki": w, "title": prefixes.get(ns, "") + page.replace("_", " "), "url": f"{urls[w]}/w/index.php?curid={number}",
+        "wiki": w, "title": wiki.prefixes.get(ns, "") + page.replace("_", " "), "url": f"{urls[w]}/w/index.php?curid={number}",
         "redirect": bool(redirect), "size": size, "created": wiki.iso(time),
     } for w, (found, _) in answers.items() for number, ns, page, redirect, size, time in found]
     for w, (_, found) in answers.items():
         for ns, page, size, time in found:
-            full = prefixes.get(ns, "") + page.replace("_", " ")
+            full = wiki.prefixes.get(ns, "") + page.replace("_", " ")
             log = f"{urls[w]}/w/index.php?title=Special:Log&type=delete&page={quote(full)}"
             rows.append({"wiki": w, "title": full, "url": log, "gone": True, "size": size, "created": wiki.iso(time)})
     rows.sort(key=lambda r: r["created"], reverse=True)
