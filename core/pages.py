@@ -40,7 +40,16 @@ files = files_version()
 
 
 def login_needed(tool):
-    return getattr(tool, "login", False)
+    return getattr(tool, "login", False) or hasattr(tool, "groups")
+
+
+# why a user who is logged in can't open a tool
+def refused(tool):
+    if login_needed(tool) and auth.user() in settings.blocked:
+        return "You can't use this page."
+    if hasattr(tool, "groups") and not set(tool.groups) & set(auth.groups()):
+        return "This page is only for " + ", ".join(g.replace("-", " ") + "s" for g in tool.groups) + "."
+    return ""
 
 
 def where(tool):
@@ -84,12 +93,13 @@ def home():
 def tool_page(section, name):
     url = f"/{section}/{name}/"
     tool = tools.get(url) or abort(404)
-    if login_needed(tool):
-        if not auth.user():
-            return auth.to_login()
-        if auth.user() in settings.blocked:
-            abort(403)
-    return show(tool.title, url + "page.js", where=where(tool))
+    if login_needed(tool) and not auth.user():
+        return auth.to_login()
+    why = refused(tool)
+    if why:
+        return render_template("message.html", text=why), 403
+    data = {"groups": auth.groups()} if hasattr(tool, "groups") else None
+    return show(tool.title, url + "page.js", data, where(tool))
 
 
 @bp.route(f"/<any({names}):section>/<name>/page.js")
@@ -102,17 +112,17 @@ def tool_script(section, name):
 @bp.route(f"/<any({names}):section>/<name>/run", methods=["GET", "POST"])
 def run(section, name):
     tool = tools.get(f"/{section}/{name}/") or abort(404)
-    if login_needed(tool):
-        if not auth.user():
-            return jsonify({"error": "You are logged out. Please reload the page and log in again."}), 401
-        if auth.user() in settings.blocked:
-            return jsonify({"error": "You can't use this page."}), 403
+    if login_needed(tool) and not auth.user():
+        return jsonify({"error": "You are logged out. Please reload the page and log in again."}), 401
     try:
+        why = refused(tool)
+        if why:
+            return jsonify({"error": why}), 403
         seconds = getattr(tool, "keep", 0)
         # a token opens an old saved result
         if not seconds or request.values.get("token"):
             return jsonify(tool.run(request.values))
-        args = {k: " ".join(request.values.get(k, "").split()) for k in tool.fields}
+        args = {k: "\n".join(" ".join(line.split()) for line in request.values.get(k, "").splitlines()) for k in tool.fields}
         if "user" in args:
             args["user"] = wiki.username(args)
         return Response(cache.answer(request.path, args, seconds, tool.run, "fresh" in request.values), mimetype="application/json")
