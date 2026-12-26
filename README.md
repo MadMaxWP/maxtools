@@ -64,6 +64,7 @@ It shows up on the first page by itself. `raise Problem("...")` from `core.error
 These can be added to `tool.py`:
 
 * `login = True`: only for people who are logged in
+* `groups = ("steward",)`: only for people in one of these global groups
 * `keep = 600` and `fields = ("user",)`: keep the answer for 600 seconds, `fields` are the names in the form
 * `recent = True`: show what was searched lately, to everyone
 
