@@ -1,0 +1,29 @@
+import { ref } from 'vue';
+import { useTool } from 'kit';
+
+const columns = [
+  { id: 'job', label: 'Job' }, { id: 'status', label: 'Status' }, { id: 'last', label: 'Last run', kind: 'time' }, { id: 'next', label: 'Next run', kind: 'time' },
+  { id: 'schedule', label: 'Schedule' }, { id: 'type', label: 'Type' }, { id: 'updated', label: 'Checked', kind: 'time' }
+];
+const color = s => (/fail|error/i.test(s) ? 'error' : /running|active|success|ok/i.test(s) ? 'success' : /warn|stale/i.test(s) ? 'warning' : 'notice');
+
+export default {
+  setup() {
+    const find = ref('');
+    const some = jobs => jobs.filter(j => (j.job + ' ' + j.status + ' ' + j.type).toLowerCase().includes(find.value.trim().toLowerCase()));
+    return { tool: useTool({}, { open: true }), find, some, columns, color };
+  },
+  template: `
+<cdx-progress-bar v-if="tool.busy" aria-label="Loading"/>
+<cdx-message v-if="tool.error" type="error">{{ tool.error }}</cdx-message>
+<template v-if="tool.data">
+  <cdx-search-input v-model="find" class="find" placeholder="Find a job" aria-label="Find a job"/>
+  <section v-for="b in tool.data.bots" :key="b.tool">
+    <h2>{{ b.name }} <span class="small">{{ b.tool }}</span></h2>
+    <data-table :columns="columns" :rows="some(b.jobs)" :caption="b.name" empty="No jobs found.">
+      <template #status="{ item }"><cdx-info-chip v-if="item" :status="color(item)">{{ item }}</cdx-info-chip></template>
+      <template #schedule="{ item }"><code>{{ item || '-' }}</code></template>
+    </data-table>
+  </section>
+</template>`
+};
