@@ -5,7 +5,7 @@ const columns = [
   { id: 'job', label: 'Job' }, { id: 'status', label: 'Status' }, { id: 'last', label: 'Last run', kind: 'time' }, { id: 'next', label: 'Next run', kind: 'time' },
   { id: 'schedule', label: 'Schedule' }, { id: 'type', label: 'Type' }, { id: 'updated', label: 'Checked', kind: 'time' }
 ];
-const color = s => (/fail|error/i.test(s) ? 'error' : /running|active|success|ok/i.test(s) ? 'success' : /warn|stale/i.test(s) ? 'warning' : 'notice');
+const color = s => (/fail|error|unable|not running/i.test(s) ? 'error' : /running|active|success|complete|ok/i.test(s) ? 'success' : /warn|stale/i.test(s) ? 'warning' : 'notice');
 
 export default {
   setup() {
