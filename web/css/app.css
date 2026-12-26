@@ -66,7 +66,10 @@ summary { cursor: pointer; color: var(--color-progressive, #36c); }
 .facts { border-collapse: collapse; width: 100%; max-width: 640px; }
 .facts th, .facts td { padding: 8px 12px 8px 0; border-top: 1px solid var(--border-color-subtle, #c8ccd1); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .facts th { width: 40%; font-weight: 400; color: var(--color-subtle, #54595d); }
-.tabs { margin-top: 24px; }
+.accounts { margin-top: 24px; }
+.accounts .cdx-info-chip { vertical-align: middle; }
+.left { padding-top: 16px; border-top: 1px solid var(--border-color-subtle, #c8ccd1); font-weight: 700; }
+.tabs { margin-top: 16px; }
 .tabs button, .form textarea { font-family: inherit; }
 .tabs .cdx-tab { padding-top: 16px; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
