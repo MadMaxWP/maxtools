@@ -61,7 +61,7 @@ def run(args):
     if only:
         urls = {w: url for w, url in urls.items() if w in only}
         if not urls:
-            raise Problem("The user has no edits on these wikis.", 404)
+            raise Problem("The user has no edits on these projects.", 404)
 
     since = [(wiki.now() - timedelta(days=n)).strftime("%Y%m%d%H%M%S") for n in last for _ in range(2)]
 
