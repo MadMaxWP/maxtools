@@ -1,4 +1,5 @@
 import ipaddress
+import re
 from collections import defaultdict
 
 from core import db, wiki
@@ -82,6 +83,17 @@ def is_ip(name):
         return False
 
 
+# like ~2026-12345-6
+def is_temp(name):
+    return bool(re.match(r"~\d{4}-", name))
+
+
+# temporary accounts can't be locked, they get a global block. other accounts can have both
+def global_block(name):
+    found = wiki.api(wiki.meta, list="globalblocks", bgtargets=name, bgprop="target|expiry")["query"]["globalblocks"]
+    return found[0]["expiry"] if found else ""
+
+
 def accounts(names):
     users, skipped, urls = [], [], {}
     for name in names:
@@ -101,6 +113,7 @@ def accounts(names):
             urls.update({w["wiki"]: w["url"] for w in merged})
             users.append({
                 "user": info["name"], "home": info.get("home", ""), "registered": info.get("registration", ""), "locked": bool(info.get("locked")),
+                "temp": is_temp(name), "global_block": global_block(name),
                 "groups": info.get("groups", []), "edits": edits, "wikis": len(merged),
                 "blocked": sorted(w["wiki"] for w in info["merged"] if "blocked" in w),
             })
