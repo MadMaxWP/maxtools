@@ -9,6 +9,12 @@ from core.errors import Problem
 
 meta = "https://meta.wikimedia.org"
 enwiki = "https://en.wikipedia.org"
+# these names work on every wiki
+prefixes = {
+    1: "Talk:", 2: "User:", 3: "User talk:", 4: "Project:", 5: "Project talk:", 6: "File:", 7: "File talk:", 8: "MediaWiki:",
+    9: "MediaWiki talk:", 10: "Template:", 11: "Template talk:", 12: "Help:", 13: "Help talk:", 14: "Category:", 15: "Category talk:",
+    100: "Portal:", 118: "Draft:", 119: "Draft talk:", 828: "Module:", 829: "Module talk:",
+}
 
 
 # post, a list of titles can be too long for a url
@@ -71,9 +77,13 @@ def username(args):
     return name[0].upper() + name[1:]
 
 
+def global_user(name, prop="groups|merged"):
+    return api(meta, meta="globaluserinfo", guiuser=name, guiprop=prop)["query"]["globaluserinfo"]
+
+
 # the wikis where the user has edits, most edits first
 def global_edits(name):
-    info = api(meta, meta="globaluserinfo", guiuser=name, guiprop="merged")["query"]["globaluserinfo"]
+    info = global_user(name, "merged")
     found = [{"wiki": w["wiki"], "url": w["url"], "edits": w["editcount"]} for w in info.get("merged", []) if w.get("editcount")]
     if not found:
         raise Problem("There is no global account with this name, or it has no edits.", 404)
