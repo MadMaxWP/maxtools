@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import { useTool } from 'kit';
+import { enwiki, useTool } from 'kit';
 
 const columns = [
   { id: 'job', label: 'Job' }, { id: 'status', label: 'Status' }, { id: 'last', label: 'Last run', kind: 'time' }, { id: 'next', label: 'Next run', kind: 'time' }
@@ -10,7 +10,7 @@ export default {
   setup() {
     const find = ref('');
     const some = jobs => jobs.filter(j => (j.job + ' ' + j.status + ' ' + j.type).toLowerCase().includes(find.value.trim().toLowerCase()));
-    return { tool: useTool({}, { open: true }), find, some, columns, color };
+    return { tool: useTool({}, { open: true }), find, some, columns, color, enwiki };
   },
   template: `
 <cdx-progress-bar v-if="tool.busy" aria-label="Loading"/>
@@ -18,7 +18,7 @@ export default {
 <template v-if="tool.data">
   <cdx-search-input v-model="find" class="find" placeholder="Find a job" aria-label="Find a job"/>
   <section v-for="b in tool.data.bots" :key="b.tool">
-    <h2>{{ b.name }} <span class="small">{{ b.tool }}<template v-if="b.jobs.length">, checked <time-ago :at="b.jobs[0].updated"/></template></span></h2>
+    <h2><a :href="enwiki('User:' + b.name)">{{ b.name }}</a> <span class="small">{{ b.tool }}<template v-if="b.jobs.length">, checked <time-ago :at="b.jobs[0].updated"/></template></span></h2>
     <data-table class="tight" :columns="columns" :rows="some(b.jobs)" :caption="b.name" empty="No jobs found.">
       <template #job="{ row }">{{ row.job }}<div class="tiny">{{ row.type }} <code>{{ row.schedule }}</code></div></template>
       <template #status="{ item }"><cdx-info-chip v-if="item" :status="color(item)">{{ item }}</cdx-info-chip></template>
