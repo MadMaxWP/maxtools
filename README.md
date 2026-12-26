@@ -14,8 +14,8 @@ Make a folder in `tools`, `reports` or `bots` with two files. The folder name is
 from core import wiki
 
 title = "Edit count"
-about = "How many edits a user has on all wikis."
-# login = True
+about = "How many edits a user has."
+where = "Global"
 
 
 def run(args):
@@ -40,12 +40,23 @@ export default {
 
 It shows up on the first page by itself. `raise Problem("...")` from `core.errors` shows a message to the user.
 
+These can be added to `tool.py`:
+
+* `login = True`: only for people who are logged in
+* `keep = 600` and `fields = ("user",)`: keep the answer for 600 seconds, `fields` are the names in the form
+* `recent = True`: show what was searched lately, to everyone
+
+## Add an API
+
+Put a file in `api` with `about`, `params`, `reply` and `run`, like `api/prod.py`. The file name is the address, `api/global_user.py` is `/api/v1/global-user`. The docs at `/api/` are made from it.
+
 ## Files
 
-* `settings.py`: who can open the users page, who is blocked, bots
+* `settings.py`: who can open the users page, who is blocked, bots, other tools on the first page
 * `core`: login, databases, wiki API, page loading
 * `web`: templates, styles and shared Vue components
-* `schema.sql`: the only table it writes to, username with first and last login
+
+Only logins are saved: username and last login, for a week, in a database other tools can't read.
 
 ## Run it
 
