@@ -4,6 +4,7 @@ from core.errors import Problem
 
 title = "IP range calculator"
 about = "The smallest range that has all the IPs in a list."
+where = "Global"
 
 
 def run(args):
