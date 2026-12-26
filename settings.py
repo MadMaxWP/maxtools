@@ -10,6 +10,21 @@ blocked = []
 # a folder for each, in the order of the first page
 sections = {"tools": "Tools", "reports": "Reports", "bots": "Bots"}
 
+# other tools on the first page: name, what it does, which wikis, note
+others = [
+    ("arandomtest123", "Backlog drives of WikiProject Unreferenced articles.", "English Wikipedia", ""),
+    ("ftools", "Small JavaScript tools for Wikipedia.", "", "maintainer"),
+    ("globalgroupsaudit", "Audit of the global groups.", "Global", ""),
+    ("globalmassrollback", "Roll back many edits of a user at once.", "Global", ""),
+    ("gs-steward-stats", "What stewards and global sysops did.", "GS", ""),
+    ("insource", "Find pages by what is in their source.", "Global", ""),
+    ("ipcheck", "Find proxies, VPNs and web hosts.", "Global", ""),
+    ("nppbrowser", "Find new articles to review.", "English Wikipedia", ""),
+    ("npptech", "Charts about new pages patrol.", "English Wikipedia", ""),
+    ("ruleforge", "Make, check and test abuse filters.", "Global", ""),
+    ("swmtwiki", "Private wiki for cross-wiki patrollers.", "Global", ""),
+]
+
 # tool account of each bot
 bots = {"baranbot": "DreamRimmer bot", "galaxybots": "DreamRimmer bot II", "barantask": "DreamRimmer bot III"}
 
@@ -22,11 +37,14 @@ consumer_key = env("MAXTOOLS_CONSUMER_KEY", "")
 consumer_secret = env("MAXTOOLS_CONSUMER_SECRET", "")
 proxycheck_key = env("MAXTOOLS_PROXYCHECK_KEY", "")
 database = env("MAXTOOLS_DATABASE", "s58018__maxtools_p")
+# every tool can read databases that end in _p, so logins are not in there
+users_database = database.removesuffix("_p")
 # toolforge sets the TOOL_ ones
 toolsdb = (env("MAXTOOLS_DB_USER") or env("TOOL_TOOLSDB_USER", ""), env("MAXTOOLS_DB_PASSWORD") or env("TOOL_TOOLSDB_PASSWORD", ""))
 replica = (env("TOOL_REPLICA_USER", ""), env("TOOL_REPLICA_PASSWORD", ""))
 
 cdn = "https://tools-static.wmflabs.org/cdnjs/ajax/libs"
+swagger = cdn + "/swagger-ui/5.29.1"
 assets = {
     "vue": cdn + "/vue/3.5.44/vue.esm-browser.prod.min.js",
     "codex": cdn + "/codex/2.7.0/codex.min.js",
