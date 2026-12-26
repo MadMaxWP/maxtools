@@ -12,6 +12,8 @@ from core.wikitext import pieces
 from reports.prod_summary import tool as prod
 from tools.ip_range_calculator import tool as ip_range
 from tools.stats_for_ral import tool as ral
+from tools.swmt_cleanup import compare, items
+from tools.swmt_cleanup import tool as cleanup
 
 
 class Tests(unittest.TestCase):
@@ -24,10 +26,11 @@ class Tests(unittest.TestCase):
 
     def test_every_tool(self):
         self.log_in("Max")
-        for url, tool in pages.tools.items():
-            self.assertTrue(tool.title and tool.about and callable(tool.run))
-            self.assertEqual(self.web.get(url).status_code, 200, url)
-            self.assertEqual(self.web.get(url + "page.js").status_code, 200, url)
+        with patch.object(auth, "groups", return_value=["steward"]):
+            for url, tool in pages.tools.items():
+                self.assertTrue(tool.title and tool.about and callable(tool.run))
+                self.assertEqual(self.web.get(url).status_code, 200, url)
+                self.assertEqual(self.web.get(url + "page.js").status_code, 200, url)
 
     def test_login(self):
         self.assertEqual(self.web.get("/users/").location, "/login?next=%2Fusers%2F")
@@ -111,6 +114,44 @@ class Tests(unittest.TestCase):
         self.assertNotIn(b"evil", self.web.get("/login?next=//evil.org").data)
         self.assertIn(b"Only Max can see them", self.web.get("/login").data)
         self.assertEqual(self.web.get("/oauth-callback").location, "/login?failed")
+
+    def test_groups(self):
+        url = "/tools/swmt-cleanup/"
+        self.assertEqual(self.web.get(url).status_code, 302)
+        self.assertEqual(self.web.post(url + "run").status_code, 401)
+        self.log_in("Somebody")
+        with patch.object(auth, "groups", return_value=["global-interface-editor"]):
+            self.assertIn(b"only for stewards", self.web.get(url).data)
+            self.assertEqual(self.web.post(url + "run", data={"users": "A"}).status_code, 403)
+
+    def test_cleanup_names(self):
+        self.assertEqual(cleanup.usernames("User:some_user\n\n ~2026-1-2\nSome user"), ["Some user", "~2026-1-2"])
+        for bad in ("", "\n".join(f"U{i}" for i in range(11))):
+            with self.assertRaises(Problem):
+                cleanup.usernames(bad)
+
+    def test_cleanup_state(self):
+        edit = lambda number, parent, reverted=False: {"user": "A", "id": number, "parent": parent, "reverted": reverted}
+        for latest, edits, state, diff in (
+            (5, [edit(5, 0)], "delete", [0, 5]), (9, [edit(5, 0, True)], "delete", []), (6, [edit(5, 4), edit(6, 5)], "revert", [4, 6]),
+            (9, [edit(5, 4, True)], "reverted", []), (9, [edit(5, 4, True), edit(7, 6)], "check", [6, 7]),
+        ):
+            p = {"id": 1, "latest": latest, "edits": edits}
+            self.assertEqual((cleanup.state(p), cleanup.diff(p)), (state, diff))
+        self.assertEqual(cleanup.state({"id": 0, "edits": [edit(5, 0)]}), "deleted")
+
+    def test_cleanup_items(self):
+        self.assertEqual(items.describe("/* wbsetsitelink-add:1|frwiki */ Paris"), {"what": "added link", "wiki": "frwiki", "text": "Paris"})
+        for comment, what in {
+            "/* wbeditentity-create-item:2|en */ A": "created", "/* wbeditentity:0| */ A": "created", "/* wbsetlabel-set:1|en */ A": "label",
+            "/* clientsitelink-remove:1||frwiki */ A": "page deleted", "/* wbsetclaim-create:2||1 */ [[P31]]": "statement", "hello": "edit",
+        }.items():
+            self.assertEqual(items.describe(comment)["what"], what, comment)
+
+    def test_cleanup_gaps(self):
+        edits = [{"user": u, "time": f"202601010000{s}"} for u, s in (("A", "00"), ("B", "30"), ("B", "50"), ("A", "55"))]
+        self.assertEqual(compare.gaps(edits), {("A", "B"): 5})
+        self.assertEqual(compare.gaps(edits[1:3]), {})
 
     def test_ral_peak(self):
         from datetime import date
