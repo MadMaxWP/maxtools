@@ -20,6 +20,6 @@ export default {
   <table class="facts"><tbody><tr v-for="[n, wikis] in tool.data.above" :key="n"><th>{{ plural(n, 'edit') }}</th><td>{{ num(wikis) }}</td></tr></tbody></table>
   <h2>Edits on each wiki</h2>
   <chart-box type="line" :labels="tool.data.wikis.map(w => w.wiki)" :sets="[{ label: 'Edits', data: tool.data.wikis.map(w => w.edits), borderColor: '#6485d1', backgroundColor: '#6485d1', borderWidth: 2 }]" :options="options" label="Edits on each wiki"/>
-  <data-table :columns="columns" :rows="tool.data.wikis" caption="Edits on each wiki"><template #wiki="{ row }"><a :href="row.url">{{ row.wiki }}</a></template></data-table>
+  <data-table :columns="columns" :rows="tool.data.wikis" file="xwikiness" caption="Edits on each wiki"><template #wiki="{ row }"><a :href="row.url">{{ row.wiki }}</a></template></data-table>
 </template>`
 };
