@@ -5,7 +5,10 @@ from core.errors import Problem
 
 title = "NPP review gaps"
 about = "Reviews a new page patroller did less than a minute after the one before."
+where = "English Wikipedia"
 login = True
+fields = ("user", "days")
+keep = 300
 
 most = 10000
 
