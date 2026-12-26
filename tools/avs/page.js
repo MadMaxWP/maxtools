@@ -5,7 +5,8 @@ const undo = '#6485d1', rollback = '#d97b29';
 const pie = [undo, rollback, '#2f9e77', '#9f6bc2', '#c2a11d', '#c95b7c', '#8f959c'];
 const kinds = [['undo', 'mw-undo'], ['rollback', 'mw-rollback']];
 const number = (id, label) => ({ id, label, kind: 'number' });
-const wikiColumns = [{ id: 'wiki', label: 'Wiki' }, number('total', 'Total'), number('undo', 'Undo'), number('rollback', 'Rollback')];
+const wikiColumns = [{ id: 'wiki', label: 'Wiki' }, number('total', 'Total'), number('undo', 'Undo'), number('rollback', 'Rollback'), number('month', 'Last 30 days')];
+const sumColumns = [{ id: 'when', label: 'When' }, number('undo', 'Undo'), number('rollback', 'Rollback'), number('total', 'Total')];
 const boardColumns = [{ id: 'title', label: 'Page' }, number('count', 'Edits')];
 
 // rows are [wiki, month, undos, rollbacks]
@@ -27,8 +28,15 @@ export default {
     const tool = useTool({ user: '', wikis: '', token: '' });
     // the token opens an old saved result
     watch(() => [tool.form.user, tool.form.wikis], () => { tool.form.token = ''; });
+    watch(() => tool.data, d => { if (d && tool.form.token) tool.form.user = d.user; });
     const all = computed(() => group(tool.data.rows, () => '')[0]);
-    const wikis = computed(() => group(tool.data.rows, r => r[0]).map(g => ({ ...g, wiki: g.key })).sort((a, b) => b.total - a.total));
+    const wikis = computed(() => group(tool.data.rows, r => r[0]).map(g => ({ ...g, wiki: g.key, month: monthOf(g.key) })).sort((a, b) => b.total - a.total));
+    const monthOf = w => { const r = (tool.data.recent || {})[w], i = 2 * (tool.data.last || []).indexOf(30); return r ? r[i] + r[i + 1] : 0; };
+    const summary = computed(() => [...tool.data.last.map((n, i) => {
+      const add = k => Object.values(tool.data.recent).reduce((sum, r) => sum + r[2 * i + k], 0);
+      return { when: n === 365 ? 'Last year' : 'Last ' + n + ' days', undo: add(0), rollback: add(1), total: add(0) + add(1) };
+    }), { when: 'All time', undo: all.value.undo, rollback: all.value.rollback, total: all.value.total }]);
+    const best = computed(() => periods.value[0][2].reduce((a, b) => (b.total > a.total ? b : a)));
     const time = key => group(tool.data.rows.filter(r => r[1]), key).sort((a, b) => (a.key < b.key ? -1 : 1));
     const periods = computed(() => [['Months', 'Month', time(r => r[1])], ['Years', 'Year', time(r => r[1].slice(0, 4))]]);
     const top = computed(() => {
@@ -45,27 +53,36 @@ export default {
     const copied = ref('');
     const share = async () => { copied.value = await copy(location.href) ? 'Copied' : 'Copy it from the address bar'; setTimeout(() => { copied.value = ''; }, 2000); };
     const columns = label => [{ id: 'key', label }, number('undo', 'Undo'), number('rollback', 'Rollback'), number('total', 'Total')];
-    return { tool, all, wikis, periods, top, bars, edits, share, copied, columns, num, board, wikiUrl, pie, kinds, undo, rollback, wikiColumns, boardColumns };
+    return { tool, all, summary, best, sumColumns, wikis, periods, top, bars, edits, share, copied, columns, num, board, wikiUrl, pie, kinds, undo, rollback, wikiColumns, boardColumns };
   },
   template: `
-<tool-form :tool="tool" note="This can take a minute for users with edits on many wikis.">
+<tool-form :tool="tool" recent note="This can take a minute for users with edits on many wikis.">
   <cdx-field><template #label>Username</template><cdx-text-input v-model="tool.form.user"/></cdx-field>
   <cdx-field optional optional-flag="(optional)"><template #label>Only on these wikis</template><cdx-text-input v-model="tool.form.wikis" autocapitalize="off" spellcheck="false"/><template #help-text>Like enwiki, metawiki. Empty for all wikis.</template></cdx-field>
 </tool-form>
 <template v-if="tool.data">
   <cdx-message v-if="tool.data.failed.length" type="warning">Could not check {{ tool.data.failed.join(', ') }}.</cdx-message>
   <cdx-message v-if="tool.data.none?.length" type="warning">{{ tool.data.user }} has no edits on {{ tool.data.none.join(', ') }}.</cdx-message>
-  <div class="head"><h2><a :href="wikiUrl('https://meta.wikimedia.org', 'Special:CentralAuth/' + tool.data.user)">{{ tool.data.user }}</a> <span class="small">checked <time-ago :at="tool.data.at"/></span></h2>
+  <div class="head"><h2><a :href="wikiUrl('https://meta.wikimedia.org', 'Special:CentralAuth/' + tool.data.user)">{{ tool.data.user }}</a></h2>
     <cdx-button @click="share">{{ copied || 'Copy link' }}</cdx-button></div>
   <p v-if="!all" class="empty">No undos or rollbacks found.</p>
   <template v-else>
+    <template v-if="tool.data.last">
+      <data-table class="narrow" :columns="sumColumns" :rows="summary" caption="Summary"/>
+      <table class="facts"><tbody>
+        <tr><th>First one</th><td><time-ago :at="tool.data.first"/></td></tr>
+        <tr><th>Latest one</th><td><time-ago :at="tool.data.latest"/></td></tr>
+        <tr><th>Busiest month</th><td>{{ best.key }}, {{ num(best.total) }}</td></tr>
+        <tr><th>Most on</th><td>{{ wikis[0].wiki }}, {{ Math.round(wikis[0].total / all.total * 100) }}% of all</td></tr>
+      </tbody></table>
+    </template>
     <div class="charts">
-      <section><h3>{{ num(all.total) }} in total</h3><chart-box type="pie" :labels="['Undo', 'Rollback']" :sets="[{ data: [all.undo, all.rollback], backgroundColor: [undo, rollback] }]" label="Undos and rollbacks"/></section>
+      <section><h3>Undo and rollback</h3><chart-box type="pie" :labels="['Undo', 'Rollback']" :sets="[{ data: [all.undo, all.rollback], backgroundColor: [undo, rollback] }]" label="Undos and rollbacks"/></section>
       <section v-if="wikis.length > 1"><h3>On each wiki</h3><chart-box type="pie" :labels="top.map(x => x[0])" :sets="[{ data: top.map(x => x[1]), backgroundColor: pie }]" label="Wikis"/></section>
       <section v-for="[name, , list] in periods.slice().reverse()" :key="name"><h3>{{ name }}</h3><chart-box type="bar" :labels="list.map(p => p.key)" :sets="bars(list)" :label="name"/></section>
     </div>
     <h2>Wikis</h2>
-    <data-table :columns="wikiColumns" :rows="wikis" caption="Wikis">
+    <data-table :columns="tool.data.last ? wikiColumns : wikiColumns.slice(0, 4)" :rows="wikis" file="undos-and-rollbacks" caption="Wikis">
       <template #wiki="{ item }"><a :href="tool.data.urls[item]">{{ item }}</a></template>
       <template v-for="[kind, tag] in kinds" :key="kind" #[kind]="{ row }"><a v-if="row[kind]" :href="edits(row.wiki, tag)">{{ num(row[kind]) }}</a><template v-else>0</template></template>
     </data-table>
