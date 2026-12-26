@@ -130,6 +130,13 @@ class Tests(unittest.TestCase):
             with self.assertRaises(Problem):
                 cleanup.usernames(bad)
 
+    def test_cleanup_accounts(self):
+        info = {"name": "A", "merged": [{"wiki": "enwiki", "url": "https://en.wikipedia.org", "editcount": 3}]}
+        blocks = lambda site, **p: {"query": {"globalblocks": [{"expiry": "infinity"}] if p["bgtargets"] == "~2026-1-2" else []}}
+        with patch.object(wiki, "global_user", return_value=info), patch.object(wiki, "api", side_effect=blocks):
+            users = cleanup.accounts(["A", "~2026-1-2"])[0]
+        self.assertEqual([(u["temp"], u["global_block"]) for u in users], [(False, ""), (True, "infinity")])
+
     def test_cleanup_state(self):
         edit = lambda number, parent, reverted=False: {"user": "A", "id": number, "parent": parent, "reverted": reverted}
         for latest, edits, state, diff in (
