@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="{{ swagger }}/swagger-ui.css">{% endblock %}
+{% block main %}
+<h1>API</h1>
+<p class="text">Free to use, no key needed. Answers are kept for 10 minutes, <code>at</code> is when it was checked. Please send a user agent with a way to contact you. For code there is <a href="/api/openapi.json">openapi.json</a>.</p>
+<div id="docs"></div>
+<noscript><p class="empty">The list needs JavaScript.</p></noscript>
+<script src="{{ swagger }}/swagger-ui-bundle.js"></script>
+<script>
+SwaggerUIBundle({ url: '/api/openapi.json', dom_id: '#docs', defaultModelsExpandDepth: -1, tryItOutEnabled: true });
+</script>
+{% endblock %}
