@@ -1,13 +1,20 @@
 import { computed, ref, watch } from 'vue';
-import { copy, num, page, plural, useTool, wikiUrl } from 'kit';
+import { copy, download, num, page, plural, useTool, wikiUrl } from 'kit';
 
-const names = { delete: 'To delete', revert: 'To revert', check: 'To check', reverted: 'Reverted', deleted: 'Deleted' };
-const colors = { delete: 'error', revert: 'error', check: 'warning', reverted: 'success', deleted: 'success' };
-const open = ['delete', 'revert', 'check'];
+const names = { delete: 'Still there', revert: 'Still live', check: 'Others edited too', talk: 'Talk page', reverted: 'Reverted', deleted: 'Deleted' };
+const colors = { delete: 'error', revert: 'error', check: 'warning', talk: 'notice', reverted: 'success', deleted: 'success' };
+// the parts of the list: states, title, text
+const parts = [
+  [['delete'], 'Pages they made', 'These still exist. Delete them if they are spam.', true],
+  [['revert'], 'Edits still live', 'Nobody has edited the page after them. Revert if the edit is bad.', true],
+  [['check'], 'Others edited too', 'Their edit was not reverted, so it may still be in the page.', true],
+  [['talk'], 'Talk pages', 'Their messages and comments.', false],
+  [['reverted', 'deleted'], 'Done', 'Already reverted or deleted.', false]
+];
 const wikidata = 'https://www.wikidata.org', meta = 'https://meta.wikimedia.org';
 const shades = ['#6485d1', '#d97b28', '#2f9e77', '#a06bc4', '#c4a11a', '#d1495b', '#3b9ab2', '#8a8a8a', '#7a9a2e', '#b5651d'];
 const time = { id: 'last', label: 'Last edit', kind: 'time' };
-const pageColumns = [{ id: 'title', label: 'Page' }, { id: 'state', label: 'Status', by: r => names[r.state] }, time, { id: 'do', label: 'Action', by: r => r.url, file: false }];
+const pageColumns = [{ id: 'title', label: 'Page' }, time, { id: 'do', label: 'Links', by: r => r.wiki }];
 const sharedColumns = [{ id: 'title', label: 'Page' }, { id: 'gap', label: 'Closest gap', kind: 'number' }, { id: 'edits', label: 'Edits in order', by: r => r.edits.length }];
 const pairColumns = [
   { id: 'who', label: 'Accounts' }, { id: 'pages', label: 'Same pages', kind: 'number' },
@@ -23,8 +30,8 @@ function gap(s) {
 export default {
   setup() {
     const tool = useTool({ users: '' });
-    const tab = ref('pages'), state = ref('open'), wiki = ref('all'), user = ref('all'), find = ref(''), copied = ref('');
-    watch(() => tool.data, () => { tab.value = 'pages'; state.value = 'open'; wiki.value = 'all'; user.value = 'all'; find.value = ''; });
+    const tab = ref('pages'), wiki = ref('all'), user = ref('all'), find = ref(''), copied = ref('');
+    watch(() => tool.data, () => { tab.value = 'pages'; wiki.value = 'all'; user.value = 'all'; find.value = ''; });
 
     // stewards can act everywhere, global sysops not where the wiki opted out
     const can = w => page.data.groups.includes('steward') || (page.data.groups.includes('global-sysop') && !tool.data.local.includes(w));
@@ -41,29 +48,27 @@ export default {
       }
       return list;
     }
-    const count = s => tool.data.pages.filter(p => p.state === s).length;
-    const states = computed(() => [
-      { value: 'open', label: 'Needs action (' + num(open.reduce((n, s) => n + count(s), 0)) + ')' }, ...Object.keys(names).map(s => ({ value: s, label: names[s] + ' (' + num(count(s)) + ')' })),
-      { value: 'all', label: 'All (' + num(tool.data.pages.length) + ')' }
-    ]);
     const wikis = computed(() => {
       const n = {};
-      for (const p of tool.data.pages) if (open.includes(p.state)) n[p.wiki] = (n[p.wiki] || 0) + 1;
-      const all = [...new Set(tool.data.pages.map(p => p.wiki))].sort((a, b) => (n[b] || 0) - (n[a] || 0) || (a < b ? -1 : 1));
-      return [{ value: 'all', label: 'All projects' }, ...all.map(w => ({ value: w, label: w + (n[w] ? ' (' + num(n[w]) + ')' : '') }))];
+      for (const p of tool.data.pages) n[p.wiki] = (n[p.wiki] || 0) + 1;
+      const all = Object.keys(n).sort((a, b) => n[b] - n[a] || (a < b ? -1 : 1));
+      return [{ value: 'all', label: 'All projects' }, ...all.map(w => ({ value: w, label: w + ' (' + num(n[w]) + ')' }))];
     });
     const people = computed(() => [{ value: 'all', label: 'All accounts' }, ...tool.data.users.map(u => ({ value: u.user, label: u.user }))]);
     const rows = computed(() => {
       const f = find.value.trim().toLowerCase();
-      return tool.data.pages.filter(p => (state.value === 'all' || (state.value === 'open' ? open.includes(p.state) : p.state === state.value)) && (wiki.value === 'all' || p.wiki === wiki.value)
+      return tool.data.pages.filter(p => (wiki.value === 'all' || p.wiki === wiki.value)
         && (user.value === 'all' || p.users[user.value]) && (p.title.toLowerCase().includes(f) || label(p).toLowerCase().includes(f))).map(p => ({ ...p, url: at(p) }));
     });
+    const groups = computed(() => parts.map(([states, title, text, open]) => ({ title, text, open, rows: rows.value.filter(r => states.includes(r.state)) })).filter(g => g.rows.length));
     const labels = computed(() => Object.fromEntries(tool.data.items.map(i => [i.id, i.label])));
     const label = p => (p.wiki === 'wikidatawiki' && labels.value[p.title]) || '';
     const list = async () => {
-      copied.value = await copy(rows.value.map(r => '* [' + r.url + ' ' + r.title.replace(/[[\]]/g, '') + '] (' + r.wiki + ') – ' + names[r.state].toLowerCase()).join('\n')) ? 'Copied' : 'Could not copy';
+      const lines = groups.value.filter(g => g.open).flatMap(g => ["'''" + g.title + "'''", ...g.rows.map(r => '* [' + r.url + ' ' + r.title.replace(/[[\]]/g, '') + '] (' + r.wiki + ')')]);
+      copied.value = await copy(lines.join('\n')) ? 'Copied' : 'Could not copy';
       setTimeout(() => { copied.value = ''; }, 2000);
     };
+    const csv = () => download('swmt-cleanup', [['Project', 'Page', 'Status', 'Last edit', 'Accounts', 'Link'], ...rows.value.map(r => [r.wiki, r.title, names[r.state], r.last, Object.keys(r.users).join(', '), r.url])]);
     const add = name => { tool.form.users = tool.form.users.trim() + '\n' + name; scrollTo(0, 0); };
     const central = name => wikiUrl(meta, 'Special:CentralAuth/' + name);
     const hours = computed(() => Object.entries(tool.data.compare.hours).map(([name, data], i) => ({ label: name, data, backgroundColor: shades[i] })));
@@ -73,7 +78,7 @@ export default {
     const pairs = computed(() => tool.data.compare.pairs.map(p => ({ ...p, who: p.a + ' and ' + p.b })));
     const checked = name => tool.data.users.some(u => u.user === name);
     return {
-      tool, tab, state, wiki, user, find, copied, states, wikis, people, rows, list, label, actions, at, names, colors, num, plural, gap, steps, pairs, add, central, checked, hours, clock,
+      tool, tab, wiki, user, find, copied, wikis, people, rows, groups, list, csv, label, actions, at, names, colors, num, plural, gap, steps, pairs, add, central, checked, hours, clock,
       wikidata, wikiUrl, pageColumns, sharedColumns, pairColumns
     };
   },
@@ -87,18 +92,23 @@ export default {
   <cdx-tabs v-model:active="tab" class="tabs">
     <cdx-tab name="pages" label="Pages">
       <p class="small">Good edits are listed too, look before you act.</p>
-      <div class="filters">
-        <cdx-select v-model:selected="state" :menu-items="states" aria-label="Status"/>
+      <div v-if="tool.data.pages.length > 1" class="filters">
         <cdx-select v-if="wikis.length > 2" v-model:selected="wiki" :menu-items="wikis" :menu-config="{ visibleItemLimit: 10 }" aria-label="Project"/>
         <cdx-select v-if="people.length > 2" v-model:selected="user" :menu-items="people" aria-label="Account"/>
         <cdx-search-input v-model="find" placeholder="Find in titles" aria-label="Find in titles"/>
-        <cdx-button v-if="rows.length" @click="list">{{ copied || 'Copy list' }}</cdx-button>
+        <cdx-button v-if="groups.some(g => g.open)" @click="list">{{ copied || 'Copy list' }}</cdx-button>
       </div>
-      <data-table class="tight" :columns="pageColumns" :rows="rows" file="swmt-cleanup" caption="Pages" :empty="state === 'open' ? 'Nothing left to do.' : 'Nothing found.'">
-        <template #title="{ row }"><a :href="row.url">{{ label(row) || row.title }}</a><div class="tiny">{{ row.wiki }}<template v-if="label(row)">, {{ row.title }}</template>, {{ plural(row.edits, 'edit') }}<template v-if="tool.data.users.length > 1"> by {{ Object.keys(row.users).join(', ') }}</template></div></template>
-        <template #state="{ item }"><cdx-info-chip :status="colors[item]">{{ names[item] }}</cdx-info-chip></template>
-        <template #do="{ row }"><span class="links"><a v-for="[name, url] in actions(row)" :key="name" :href="url" target="_blank" rel="noopener">{{ name }}</a></span></template>
-      </data-table>
+      <p v-if="!groups.length" class="empty">No pages found.</p>
+      <p v-else-if="!groups.some(g => g.open)" class="empty">Nothing left to clean up.</p>
+      <details v-for="g in groups" :key="g.title" class="part" :open="g.open">
+        <summary><h2>{{ g.title }} ({{ num(g.rows.length) }})</h2></summary>
+        <p class="small">{{ g.text }}</p>
+        <data-table class="tight" :columns="pageColumns" :rows="g.rows" :caption="g.title">
+          <template #title="{ row }"><a :href="row.url">{{ label(row) || row.title }}</a><div class="tiny">{{ row.wiki }}<template v-if="label(row)">, {{ row.title }}</template>, {{ plural(row.edits, 'edit') }}<template v-if="tool.data.users.length > 1"> by {{ Object.keys(row.users).join(', ') }}</template></div></template>
+          <template #do="{ row }"><span class="links"><a v-for="[name, url] in actions(row)" :key="name" :href="url" target="_blank" rel="noopener">{{ name }}</a></span></template>
+        </data-table>
+      </details>
+      <p v-if="rows.length"><button type="button" class="aslink small" @click="csv">Download as CSV</button></p>
     </cdx-tab>
 
     <cdx-tab name="items" label="Wikidata">
