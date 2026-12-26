@@ -4,7 +4,7 @@ from core import wiki
 from core.errors import Problem
 
 title = "xWikiness"
-about = "How a user's edits are spread over the wikis."
+about = "How a user's edits are spread over the projects."
 where = "Global"
 fields = ("user",)
 keep = 600
@@ -20,7 +20,7 @@ def run(args):
     name = wiki.username(args)
     wikis = wiki.global_edits(name)
     if len(wikis) < 2:
-        raise Problem("This user has edits on only one wiki.")
+        raise Problem("This user has edits on only one project.")
     counts = [w["edits"] for w in wikis]
     for w in wikis:
         w["url"] = wiki.page_url(w["url"], "Special:Contributions/" + name)
