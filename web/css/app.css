@@ -72,6 +72,14 @@ summary { cursor: pointer; color: var(--color-progressive, #36c); }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .filters .cdx-select-vue, .filters .cdx-select-vue__handle { min-width: 0; width: 200px; }
 .filters .cdx-search-input { flex: 1; min-width: 180px; }
+.part { margin-top: 24px; }
+.part summary h2 { display: inline; margin: 0; }
+.part > p { margin-bottom: 8px; }
+.part summary { color: inherit; }
+.part table { table-layout: fixed; }
+.part th { width: 22%; }
+.part th:first-child { width: 56%; }
+.part + p { margin-top: 24px; }
 .links { display: flex; flex-wrap: wrap; gap: 2px 10px; }
 .item { padding: 16px 0; border-top: 1px solid var(--border-color-subtle, #c8ccd1); }
 .item .charts { margin-top: 0; gap: 16px 32px; }
