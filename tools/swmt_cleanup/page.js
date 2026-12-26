@@ -82,9 +82,14 @@ export default {
     // time since the edit before, when that one is by somebody else
     const steps = r => r.edits.map((e, i) => ({ ...e, after: i && r.edits[i - 1].user !== e.user ? gap((new Date(e.at) - new Date(r.edits[i - 1].at)) / 1000) : '' }));
     const pairs = computed(() => tool.data.compare.pairs.map(p => ({ ...p, who: p.a + ' and ' + p.b })));
+    // temporary accounts can't be locked
+    const stopped = u => {
+      const list = [u.locked && ['Locked', true], u.global_block && ['Globally blocked', true]].filter(Boolean);
+      return list.length ? list : [[u.temp ? 'Not globally blocked' : 'Not locked', false]];
+    };
     const checked = name => tool.data.users.some(u => u.user === name);
     return {
-      tool, tab, wiki, user, find, copied, wikis, people, rows, groups, left, list, csv, label, actions, at, names, colors, num, plural, gap, steps, pairs, add, central, checked, hours, clock,
+      tool, tab, wiki, user, find, copied, wikis, people, rows, groups, left, list, csv, label, actions, at, names, colors, num, plural, gap, steps, pairs, add, central, checked, stopped, hours, clock,
       wikidata, wikiUrl, pageColumns, sharedColumns, pairColumns
     };
   },
@@ -96,9 +101,9 @@ export default {
   <cdx-message v-for="s in tool.data.skipped" :key="s.user" type="warning">{{ s.user }} was skipped: {{ s.why }}.</cdx-message>
   <cdx-message v-if="tool.data.failed.length" type="warning">Could not check {{ tool.data.failed.join(', ') }}.</cdx-message>
   <ul class="list accounts">
-    <li v-for="u in tool.data.users" :key="u.user"><a :href="central(u.user)">{{ u.user }}</a> <cdx-info-chip :status="u.locked ? 'success' : 'warning'">{{ u.locked ? 'Locked' : 'Not locked' }}</cdx-info-chip>
-      <p>{{ plural(u.edits, 'edit') }} on {{ plural(u.wikis, 'project') }}<template v-if="u.registered">, registered <time-ago :at="u.registered"/></template><template v-if="u.groups.length">, {{ u.groups.join(', ') }}</template>.
-        <template v-if="u.blocked.length > 5"><details><summary>Blocked on {{ plural(u.blocked.length, 'project') }}</summary>{{ u.blocked.join(', ') }}</details></template><template v-else-if="u.blocked.length">Blocked on {{ u.blocked.join(', ') }}.</template><template v-else>Not blocked anywhere.</template></p></li>
+    <li v-for="u in tool.data.users" :key="u.user"><a :href="central(u.user)">{{ u.user }}</a> <cdx-info-chip v-for="[text, good] in stopped(u)" :key="text" :status="good ? 'success' : 'warning'">{{ text }}</cdx-info-chip>
+      <p>{{ plural(u.edits, 'edit') }} on {{ plural(u.wikis, 'project') }}<template v-if="u.registered">, registered <time-ago :at="u.registered"/></template><template v-if="u.groups.length">, {{ u.groups.join(', ') }}</template>.<template v-if="u.global_block && u.global_block !== 'infinity'"> The global block ends <time-ago :at="u.global_block"/>.</template>
+        <template v-if="u.blocked.length > 5"><details><summary>Blocked on {{ plural(u.blocked.length, 'project') }}</summary>{{ u.blocked.join(', ') }}</details></template><template v-else-if="u.blocked.length"> Blocked on {{ u.blocked.join(', ') }}.</template><template v-else> No local blocks.</template></p></li>
   </ul>
   <p class="left">{{ left }}</p>
   <cdx-tabs v-model:active="tab" class="tabs">
