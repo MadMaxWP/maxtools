@@ -67,15 +67,15 @@ export default {
     <cdx-button @click="share">{{ copied || 'Copy link' }}</cdx-button></div>
   <p v-if="!all" class="empty">No undos or rollbacks found.</p>
   <template v-else>
-    <template v-if="tool.data.last">
-      <data-table class="narrow" :columns="sumColumns" :rows="summary" caption="Summary"/>
+    <div v-if="tool.data.last" class="charts">
+      <data-table :columns="sumColumns" :rows="summary" caption="Summary"/>
       <table class="facts"><tbody>
         <tr><th>First one</th><td><time-ago :at="tool.data.first"/></td></tr>
         <tr><th>Latest one</th><td><time-ago :at="tool.data.latest"/></td></tr>
         <tr><th>Busiest month</th><td>{{ best.key }}, {{ num(best.total) }}</td></tr>
         <tr><th>Most on</th><td>{{ wikis[0].wiki }}, {{ Math.round(wikis[0].total / all.total * 100) }}% of all</td></tr>
       </tbody></table>
-    </template>
+    </div>
     <div class="charts">
       <section><h3>Undo and rollback</h3><chart-box type="pie" :labels="['Undo', 'Rollback']" :sets="[{ data: [all.undo, all.rollback], backgroundColor: [undo, rollback] }]" label="Undos and rollbacks"/></section>
       <section v-if="wikis.length > 1"><h3>On each wiki</h3><chart-box type="pie" :labels="top.map(x => x[0])" :sets="[{ data: top.map(x => x[1]), backgroundColor: pie }]" label="Wikis"/></section>
