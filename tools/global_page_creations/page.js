@@ -25,25 +25,25 @@ export default {
   },
   template: `
 <tool-form :tool="tool" note="This can take a minute for users with edits on many projects.">
-  <cdx-field><template #label>Username</template><cdx-text-input v-model="tool.form.user"/></cdx-field>
-  <cdx-field is-fieldset class="wide"><template #label>Namespaces</template>
-    <div class="checks"><cdx-checkbox v-for="[id, name] in spaces" :key="id" v-model="tool.form.ns" :input-value="id">{{ name }}</cdx-checkbox></div>
-  </cdx-field>
-  <cdx-field><template #label>Pages</template><cdx-select v-model:selected="tool.form.kind" :menu-items="kinds"/></cdx-field>
+  <form-field label="Username"><input v-model="tool.form.user" type="text" class="form-control"></form-field>
+  <fieldset class="form-group"><legend>Namespaces</legend>
+    <div class="checks"><label v-for="[id, name] in spaces" :key="id" class="checkbox-inline"><input v-model="tool.form.ns" type="checkbox" :value="id"> {{ name }}</label></div>
+  </fieldset>
+  <form-field label="Pages"><select-box v-model="tool.form.kind" :items="kinds"/></form-field>
   <div class="two">
-    <cdx-field optional optional-flag="(optional)"><template #label>From</template><cdx-text-input v-model="tool.form.since" input-type="date"/></cdx-field>
-    <cdx-field optional optional-flag="(optional)"><template #label>To</template><cdx-text-input v-model="tool.form.until" input-type="date"/></cdx-field>
+    <form-field label="From" optional><input v-model="tool.form.since" type="date" class="form-control"></form-field>
+    <form-field label="To" optional><input v-model="tool.form.until" type="date" class="form-control"></form-field>
   </div>
-  <cdx-field optional optional-flag="(optional)"><template #label>Only on these projects</template><cdx-text-input v-model="tool.form.wikis" autocapitalize="off" spellcheck="false"/><template #help-text>Like enwiki, metawiki. Empty for all projects.</template></cdx-field>
-  <cdx-field optional optional-flag="(optional)"><template #label>Not on these projects</template><cdx-text-input v-model="tool.form.without" autocapitalize="off" spellcheck="false"/></cdx-field>
-  <cdx-checkbox v-model="tool.form.gone">Also deleted pages</cdx-checkbox>
+  <form-field label="Only on these projects" optional help="Like enwiki, metawiki. Empty for all projects."><input v-model="tool.form.wikis" type="text" class="form-control" autocapitalize="off" spellcheck="false"></form-field>
+  <form-field label="Not on these projects" optional><input v-model="tool.form.without" type="text" class="form-control" autocapitalize="off" spellcheck="false"></form-field>
+  <div class="checkbox"><label><input v-model="tool.form.gone" type="checkbox"> Also deleted pages</label></div>
 </tool-form>
 <template v-if="tool.data">
-  <cdx-message v-if="tool.data.failed.length" type="warning">Could not check {{ tool.data.failed.join(', ') }}.</cdx-message>
-  <cdx-message v-if="tool.data.cut.length" type="warning">Only the newest 50,000 are shown for {{ tool.data.cut.join(', ') }}.</cdx-message>
-  <cdx-message v-if="tool.data.none.length" type="warning">The user has no edits on {{ tool.data.none.join(', ') }}.</cdx-message>
+  <div v-if="tool.data.failed.length" class="alert alert-warning">Could not check {{ tool.data.failed.join(', ') }}.</div>
+  <div v-if="tool.data.cut.length" class="alert alert-warning">Only the newest 50,000 are shown for {{ tool.data.cut.join(', ') }}.</div>
+  <div v-if="tool.data.none.length" class="alert alert-warning">The user has no edits on {{ tool.data.none.join(', ') }}.</div>
   <div class="head"><h2>{{ plural(tool.data.rows.length, 'page') }} on {{ plural(wikis.length, 'project') }}<span v-if="gone" class="small"> {{ num(gone) }} deleted</span></h2>
-    <div class="row"><cdx-search-input v-model="find" placeholder="Find in titles" aria-label="Find in titles"/><cdx-select v-if="wikis.length > 1" v-model:selected="only" :menu-items="menu" :menu-config="{ visibleItemLimit: 10 }" aria-label="Project"/></div></div>
+    <div class="filters"><input v-model="find" type="search" class="form-control" placeholder="Find in titles" aria-label="Find in titles"><select-box v-if="wikis.length > 1" v-model="only" :items="menu" label="Project"/></div></div>
   <data-table :key="only + find" :columns="columns" :rows="rows" file="page-creations" caption="Pages created" empty="No pages found.">
     <template #title="{ row }"><a :href="row.url">{{ row.title }}</a><span v-if="row.redirect && tool.form.kind === 'both'" class="small"> redirect</span><span v-if="row.gone" class="small"> deleted</span></template>
   </data-table>
