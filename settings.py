@@ -47,10 +47,7 @@ cdn = "https://tools-static.wmflabs.org/cdnjs/ajax/libs"
 swagger = cdn + "/swagger-ui/5.29.1"
 assets = {
     "vue": cdn + "/vue/3.5.44/vue.esm-browser.prod.min.js",
-    "codex": cdn + "/codex/2.7.0/codex.min.js",
-    "icons": cdn + "/codex-icons/2.7.0/codex-icons.min.js",
-    "codex_css": cdn + "/codex/2.7.0/codex.style.css",
-    "tokens": cdn + "/codex-design-tokens/2.7.0/theme-wikimedia-ui.css",
-    "dark": cdn + "/codex-design-tokens/2.7.0/theme-wikimedia-ui-mode-dark.css",
+    "bootstrap": cdn + "/twitter-bootstrap/3.3.7/css/bootstrap.min.css",
+    "bootstrap_theme": cdn + "/twitter-bootstrap/3.2.0/css/bootstrap-theme.min.css",
     "chart": cdn + "/Chart.js/4.5.0/chart.umd.min.js",
 }
