@@ -20,13 +20,13 @@ export default {
   },
   template: `
 <tool-form :tool="tool">
-  <cdx-field><template #label>Patroller</template><cdx-text-input v-model="tool.form.user"/></cdx-field>
-  <cdx-field optional optional-flag="(optional)"><template #label>Last days</template><cdx-text-input v-model="tool.form.days" inputmode="numeric"/><template #help-text>Empty for all time.</template></cdx-field>
+  <form-field label="Patroller"><input v-model="tool.form.user" type="text" class="form-control"></form-field>
+  <form-field label="Last days" optional help="Empty for all time."><input v-model="tool.form.days" type="text" class="form-control" inputmode="numeric"></form-field>
 </tool-form>
 <template v-if="tool.data">
-  <cdx-message v-if="tool.data.cut" type="warning">Only the first 10,000 reviews were checked. Set the days to see newer ones.</cdx-message>
+  <div v-if="tool.data.cut" class="alert alert-warning">Only the first 10,000 reviews were checked. Set the days to see newer ones.</div>
   <div class="head"><h2>{{ plural(tool.data.reviews, 'review') }} checked</h2>
-    <div class="row"><cdx-select v-model:selected="under" :menu-items="menu" aria-label="Gap"/><cdx-button v-if="rows.length" @click="wikitable">{{ copied || 'Copy as wikitable' }}</cdx-button></div></div>
+    <div class="filters"><select-box v-model="under" :items="menu" label="Gap"/><button v-if="rows.length" type="button" class="btn btn-default" @click="wikitable">{{ copied || 'Copy as wikitable' }}</button></div></div>
   <data-table :key="under" :columns="columns" :rows="rows" caption="Reviews" empty="No reviews found.">
     <template #title="{ item }"><a :href="enwiki(item)">{{ item }}</a></template>
   </data-table>
