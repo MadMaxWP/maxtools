@@ -2,7 +2,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { copy, download, num, page, plural, useTool, wikiUrl } from 'kit';
 
 const names = { delete: 'Still there', revert: 'Still live', check: 'Others edited too', talk: 'Talk page', reverted: 'Reverted', deleted: 'Deleted' };
-const colors = { delete: 'error', revert: 'error', check: 'warning', talk: 'notice', reverted: 'success', deleted: 'success' };
+const colors = { delete: 'danger', revert: 'danger', check: 'warning', talk: 'default', reverted: 'success', deleted: 'success' };
 // the parts of the list: states, title, text
 const parts = [
   [['delete'], 'Pages they made', 'These still exist. Delete them if they are spam.', true],
@@ -148,130 +148,129 @@ export default {
   },
   template: `
 <tool-form :tool="tool" button="Check" note="This can take a minute for accounts with edits on many projects.">
-  <cdx-field><template #label>Accounts</template><cdx-text-area v-model="tool.form.users" :rows="4" spellcheck="false" autocapitalize="off"/><template #help-text>One on each line, up to 10. Temporary accounts work too. Accounts with 5,000 or more edits are skipped.</template></cdx-field>
+  <form-field label="Accounts" help="One on each line, up to 10. Temporary accounts work too. Accounts with 5,000 or more edits are skipped."><textarea v-model="tool.form.users" rows="4" class="form-control" spellcheck="false" autocapitalize="off"></textarea></form-field>
 </tool-form>
 <template v-if="tool.data">
-  <cdx-message v-for="s in tool.data.skipped" :key="s.user" type="warning">{{ s.user }} was skipped: {{ s.why }}.</cdx-message>
-  <cdx-message v-if="tool.data.failed.length" type="warning">Could not check {{ tool.data.failed.join(', ') }}.</cdx-message>
-  <ul class="list accounts">
-    <li v-for="u in tool.data.users" :key="u.user"><a :href="central(u.user)">{{ u.user }}</a> <cdx-info-chip v-for="[text, good] in stopped(u)" :key="text" :status="good ? 'success' : 'warning'">{{ text }}</cdx-info-chip>
-      <p>{{ plural(u.edits, 'edit') }} on {{ plural(u.wikis, 'project') }}<template v-if="u.registered">, registered <time-ago :at="u.registered"/></template><template v-if="u.groups.length">, {{ u.groups.join(', ') }}</template>.<template v-if="u.global_block && u.global_block !== 'infinity'"> The global block ends <time-ago :at="u.global_block"/>.</template>
+  <div v-for="s in tool.data.skipped" :key="s.user" class="alert alert-warning">{{ s.user }} was skipped: {{ s.why }}.</div>
+  <div v-if="tool.data.failed.length" class="alert alert-warning">Could not check {{ tool.data.failed.join(', ') }}.</div>
+  <ul class="list-group accounts">
+    <li v-for="u in tool.data.users" :key="u.user" class="list-group-item"><a :href="central(u.user)">{{ u.user }}</a> <span v-for="[text, good] in stopped(u)" :key="text" class="label" :class="'label-' + (good ? 'success' : 'warning')">{{ text }}</span>
+      <p class="small">{{ plural(u.edits, 'edit') }} on {{ plural(u.wikis, 'project') }}<template v-if="u.registered">, registered <time-ago :at="u.registered"/></template><template v-if="u.groups.length">, {{ u.groups.join(', ') }}</template>.<template v-if="u.global_block && u.global_block !== 'infinity'"> The global block ends <time-ago :at="u.global_block"/>.</template>
         <template v-if="u.blocked.length > 5"><details><summary>Blocked on {{ plural(u.blocked.length, 'project') }}</summary>{{ u.blocked.join(', ') }}</details></template><template v-else-if="u.blocked.length"> Blocked on {{ u.blocked.join(', ') }}.</template><template v-else> No local blocks.</template></p>
-      <p v-if="filters.busy">Checking filters...</p><p v-else-if="filters.data"><button v-if="filters.data.hits.some(h => h.user === u.user)" type="button" class="aslink" @click="user = people.length > 2 ? u.user : 'all'; tab = 'filters'">{{ hitCount(u.user) }}</button><template v-else>{{ hitCount(u.user) }}.</template></p></li>
+      <p v-if="filters.busy" class="small">Checking filters...</p><p v-else-if="filters.data" class="small"><button v-if="filters.data.hits.some(h => h.user === u.user)" type="button" class="aslink" @click="user = people.length > 2 ? u.user : 'all'; tab = 'filters'">{{ hitCount(u.user) }}</button><template v-else>{{ hitCount(u.user) }}.</template></p></li>
   </ul>
   <p class="left">{{ left }}</p>
-  <cdx-tabs v-model:active="tab" class="tabs">
-    <cdx-tab name="pages" label="Pages">
-      <p class="small">Good edits are listed too, look before you act.</p>
-      <div v-if="tool.data.pages.length > 1" class="filters">
-        <cdx-select v-if="wikis.length > 2" v-model:selected="wiki" :menu-items="wikis" :menu-config="{ visibleItemLimit: 10 }" aria-label="Project"/>
-        <cdx-select v-if="people.length > 2" v-model:selected="user" :menu-items="people" aria-label="Account"/>
-        <cdx-search-input v-model="find" placeholder="Find in titles" aria-label="Find in titles"/>
-        <cdx-button v-if="groups.some(g => g.open)" @click="list">{{ copied || 'Copy list' }}</cdx-button>
-      </div>
-      <template v-if="spaces.length > 1">
-        <h2>By namespace</h2>
-        <p class="small">Click a namespace to see only its pages.<template v-if="ns !== 'all'"> <button type="button" class="aslink" @click="ns = 'all'">Show all</button></template></p>
-        <data-table class="tight" :columns="spaceColumns" :rows="spaces" caption="By namespace">
-          <template #ns="{ item }"><b v-if="item === ns">{{ item }}</b><button v-else type="button" class="aslink" @click="ns = item">{{ item }}</button></template>
-        </data-table>
-      </template>
-      <p v-if="!groups.length" class="empty">No pages found.</p>
-      <details v-for="g in groups" :key="g.title" class="part" :open="g.open">
-        <summary><h2>{{ g.title }} ({{ num(g.rows.length) }})</h2></summary>
-        <p class="small">{{ g.text }}</p>
-        <template v-for="s in g.spaces" :key="s.ns">
-        <h3 v-if="spaces.length > 1">{{ s.ns }} ({{ num(s.rows.length) }})</h3>
-        <data-table class="tight" :columns="pageColumns" :rows="s.rows" :caption="g.title + ', ' + s.ns">
-          <template #title="{ row }"><a :href="row.url">{{ label(row) || row.title }}</a><div class="tiny">{{ row.wiki }}<template v-if="label(row)">, {{ row.title }}</template>, {{ plural(row.edits, 'edit') }}<template v-if="tool.data.users.length > 1"> by {{ Object.keys(row.users).join(', ') }}</template></div></template>
-          <template #do="{ row }"><span class="links"><a v-for="[name, url] in actions(row)" :key="name" :href="url" target="_blank" rel="noopener">{{ name }}</a></span></template>
-        </data-table>
-        </template>
-      </details>
-      <details v-if="tool.data.sites.length" class="part">
-        <summary><h2>Websites ({{ num(tool.data.sites.length) }})</h2></summary>
-        <p class="small">Links in the pages they made that still exist.</p>
-        <data-table class="tight" :columns="siteColumns" :rows="tool.data.sites" caption="Websites">
-          <template #site="{ row }">{{ row.site }}<div v-if="tool.data.users.length > 1" class="tiny">by {{ row.users.join(', ') }}</div></template>
-        </data-table>
-      </details>
-      <p v-if="rows.length"><button type="button" class="aslink small" @click="csv">Download as CSV</button></p>
-    </cdx-tab>
-
-    <cdx-tab name="filters" label="Filters">
-      <p v-if="filters.busy" class="empty">Asking the projects one by one, this can take a minute.</p>
-      <template v-else-if="!filters.data && !filters.error"><p>These accounts are on many projects, so the filter logs are only read when you ask.</p><cdx-button @click="load(tool.data)">Read {{ plural(Math.min(checks, 200), 'filter log') }}</cdx-button></template>
-      <cdx-message v-if="filters.error" type="error">{{ filters.error }}</cdx-message>
-      <template v-if="filters.data">
-        <p class="small">Hits that the projects show to everyone. Hits of some hidden filters are missing.</p>
-        <cdx-message v-if="filters.data.left.length" type="warning">Not checked: {{ filters.data.left.join(', ') }}.</cdx-message>
-        <cdx-message v-if="filters.data.closed.length" type="notice">Could not read the filter log of {{ filters.data.closed.join(', ') }}, it may not be public there.</cdx-message>
-        <cdx-message v-if="filters.data.more.length" type="notice">Only the last 50 hits are shown for {{ filters.data.more.join(', ') }}.</cdx-message>
-        <div v-if="filters.data.hits.length" class="filters">
-          <cdx-select v-model:selected="kind" :menu-items="kindMenu" aria-label="Kind of filter"/>
-          <cdx-select v-if="people.length > 2" v-model:selected="user" :menu-items="people" aria-label="Account"/>
-        </div>
-        <data-table class="tight" :columns="hitColumns" :rows="hits" caption="Filter hits" empty="No filter hits.">
-          <template #filter="{ row }"><a v-if="filterUrl(row)" :href="filterUrl(row)">{{ row.filter }}</a><template v-else>{{ row.filter }}</template><div class="tiny">{{ kinds[row.kind] }}<template v-if="row.number">, {{ row.number }}</template></div></template>
-          <template #title="{ row }">{{ row.title }}<div class="tiny">{{ row.wiki }}, {{ row.action }}<template v-if="tool.data.users.length > 1"> by {{ row.user }}</template></div></template>
-          <template #result="{ row }">{{ row.result.map(r => results[r] || r).join(', ') || 'Only logged' }}<div class="tiny links"><a v-if="row.log" :href="wikiUrl(site(row.wiki), 'Special:AbuseLog/' + row.log)">Log</a><a v-if="row.revid" :href="wikiUrl(site(row.wiki), 'Special:Diff/' + row.revid)">Diff</a></div></template>
-        </data-table>
-      </template>
-    </cdx-tab>
-
-    <cdx-tab name="items" label="Wikidata">
-      <p class="small">Items they edited, and items of pages they made. Names in bold are the accounts you are checking.</p>
-      <cdx-message v-if="tool.data.more_items" type="warning">{{ plural(tool.data.more_items, 'older item') }} not shown.</cdx-message>
-      <template v-if="tool.data.others.length">
-        <h2>Others who made pages for the same items</h2>
-        <ul class="plain"><li v-for="o in tool.data.others.slice(0, 20)" :key="o.user"><a :href="central(o.user)">{{ o.user }}</a> <span class="small">{{ plural(o.items.length, 'item') }}</span> <button type="button" class="aslink small" @click="add(o.user)">Add to the form</button></li></ul>
-      </template>
-      <p v-if="!tool.data.items.length" class="empty">No items found.</p>
-      <section v-for="i in tool.data.items" :key="i.id" class="item">
-        <h3><a :href="wikiUrl(wikidata, i.id)">{{ i.label || i.id }}</a> <span v-if="i.label" class="small">{{ i.id }}</span> <cdx-info-chip v-if="i.state" :status="colors[i.state]">{{ names[i.state] }}</cdx-info-chip></h3>
-        <div class="charts">
-          <div><h4>{{ plural(i.total, 'linked page') }}</h4>
-            <ul class="plain"><li v-for="l in i.links" :key="l.wiki"><span class="small">{{ l.wiki }}</span> <a :href="l.url">{{ l.title }}</a><div v-if="l.by" class="tiny">made by <b v-if="checked(l.by)">{{ l.by }}</b><template v-else>{{ l.by }}</template><template v-if="l.at">, <time-ago :at="l.at"/></template></div></li></ul>
-            <p v-if="i.total > i.links.length" class="small">{{ i.links.length ? plural(i.total - i.links.length, 'more page') + ' by others.' : 'Too many pages to look up who made them.' }}</p></div>
-          <div v-if="i.did.length"><h4>Edits on the item</h4>
-            <ul class="plain"><li v-for="d in i.did.slice(0, 10)" :key="d.id"><a :href="wikiUrl(wikidata, 'Special:Diff/' + d.id)">{{ d.what }}</a> {{ d.wiki }} {{ d.text }}<div class="tiny"><b>{{ d.user }}</b>, <time-ago :at="d.at"/><template v-if="d.reverted">, reverted</template><template v-else-if="d.gone">, link is gone</template></div></li></ul>
-            <p v-if="i.did.length > 10" class="small">{{ plural(i.did.length - 10, 'more edit') }}</p></div>
-        </div>
-      </section>
-    </cdx-tab>
-
-    <cdx-tab v-if="tool.data.compare" name="compare" label="Compare">
-      <p class="small">These are only hints. Different people can have the same habits.</p>
-      <section v-for="p in pairs.filter(p => p.hints.length)" :key="p.a + '|' + p.b" class="item">
-        <h3>{{ p.a }} and {{ p.b }} <span class="small">{{ plural(p.hints.length, 'signal') }}</span></h3>
-        <ul class="hints"><li v-for="h in p.hints" :key="h">{{ h }}</li></ul>
-      </section>
-      <p v-if="pairs.some(p => !p.hints.length)" class="small">Nothing in common: {{ pairs.filter(p => !p.hints.length).map(p => p.a + ' and ' + p.b).join('; ') }}.</p>
-      <div class="charts">
-        <section><h2>{{ tool.data.compare.days.labels[0]?.length === 7 ? 'Edits in each month' : 'Edits on each day' }}</h2><chart-box type="bar" :labels="tool.data.compare.days.labels" :sets="days" label="Edits over time"/></section>
-        <section><h2>Hours of the day, UTC</h2><chart-box type="bar" :labels="clock" :sets="hours" label="Edits in each hour"/></section>
-      </div>
-      <h2>Same pages</h2>
-      <data-table class="tight" :columns="sharedColumns" :rows="tool.data.compare.pages" caption="Same pages" empty="They have not edited the same pages.">
-        <template #title="{ row }"><a :href="at(row)">{{ label(row) || row.title }}</a><div class="tiny">{{ row.wiki }}</div><cdx-info-chip :status="colors[row.state]">{{ names[row.state] }}</cdx-info-chip></template>
-        <template #gap="{ item }">{{ gap(item) }}</template>
-        <template #edits="{ row }"><details><summary>{{ plural(row.edits.length, 'edit') }} by {{ plural(row.users.length, 'account') }}</summary><div v-for="e in steps(row)" :key="e.id">{{ e.user }}, <time-ago :at="e.at"/><template v-if="e.after">, {{ e.after }} later</template></div></details></template>
+  <nav-tabs v-model="tab" :items="{ pages: 'Pages', filters: 'Filters', items: 'Wikidata', ...(tool.data.compare && { compare: 'Compare' }) }"/>
+  <div v-show="tab === 'pages'" class="part-body">
+    <p class="small">Good edits are listed too, look before you act.</p>
+    <div v-if="tool.data.pages.length > 1" class="filters">
+      <select-box v-if="wikis.length > 2" v-model="wiki" :items="wikis" label="Project"/>
+      <select-box v-if="people.length > 2" v-model="user" :items="people" label="Account"/>
+      <input v-model="find" type="search" class="form-control" placeholder="Find in titles" aria-label="Find in titles">
+      <button v-if="groups.some(g => g.open)" type="button" class="btn btn-default" @click="list">{{ copied || 'Copy list' }}</button>
+    </div>
+    <template v-if="spaces.length > 1">
+      <h2>By namespace</h2>
+      <p class="small">Click a namespace to see only its pages.<template v-if="ns !== 'all'"> <button type="button" class="aslink" @click="ns = 'all'">Show all</button></template></p>
+      <data-table class="tight" :columns="spaceColumns" :rows="spaces" caption="By namespace">
+        <template #ns="{ item }"><b v-if="item === ns">{{ item }}</b><button v-else type="button" class="aslink" @click="ns = item">{{ item }}</button></template>
       </data-table>
-      <template v-if="tool.data.compare.summaries.length">
-        <h2>Same edit summaries</h2>
-        <p class="small">Without undos and rollbacks. Summaries of deleted edits are not public.</p>
-        <data-table class="tight" :columns="textColumns" :rows="tool.data.compare.summaries" caption="Same edit summaries">
-          <template #users="{ item }"><div v-for="(n, name) in item" :key="name">{{ name }} {{ num(n) }}</div></template>
-        </data-table>
+    </template>
+    <p v-if="!groups.length" class="empty">No pages found.</p>
+    <details v-for="g in groups" :key="g.title" class="part" :open="g.open">
+      <summary><h2>{{ g.title }} ({{ num(g.rows.length) }})</h2></summary>
+      <p class="small">{{ g.text }}</p>
+      <template v-for="s in g.spaces" :key="s.ns">
+      <h3 v-if="spaces.length > 1">{{ s.ns }} ({{ num(s.rows.length) }})</h3>
+      <data-table class="tight" :columns="pageColumns" :rows="s.rows" :caption="g.title + ', ' + s.ns">
+        <template #title="{ row }"><a :href="row.url">{{ label(row) || row.title }}</a><div class="tiny">{{ row.wiki }}<template v-if="label(row)">, {{ row.title }}</template>, {{ plural(row.edits, 'edit') }}<template v-if="tool.data.users.length > 1"> by {{ Object.keys(row.users).join(', ') }}</template></div></template>
+        <template #do="{ row }"><span class="links"><a v-for="[name, url] in actions(row)" :key="name" :href="url" target="_blank" rel="noopener">{{ name }}</a></span></template>
+      </data-table>
       </template>
-      <template v-if="tool.data.compare.tags.length">
-        <h2>Same tags</h2>
-        <p class="small">How they edit, like on mobile or with the visual editor. Tags about reverts are left out.</p>
-        <data-table class="tight" :columns="tagColumns" :rows="tool.data.compare.tags" caption="Same tags">
-          <template #users="{ item }"><div v-for="(n, name) in item" :key="name">{{ name }} {{ n }}%</div></template>
-        </data-table>
-      </template>
-    </cdx-tab>
-  </cdx-tabs>
+    </details>
+    <details v-if="tool.data.sites.length" class="part">
+      <summary><h2>Websites ({{ num(tool.data.sites.length) }})</h2></summary>
+      <p class="small">Links in the pages they made that still exist.</p>
+      <data-table class="tight" :columns="siteColumns" :rows="tool.data.sites" caption="Websites">
+        <template #site="{ row }">{{ row.site }}<div v-if="tool.data.users.length > 1" class="tiny">by {{ row.users.join(', ') }}</div></template>
+      </data-table>
+    </details>
+    <p v-if="rows.length"><button type="button" class="aslink small" @click="csv">Download as CSV</button></p>
+  </div>
+
+  <div v-show="tab === 'filters'" class="part-body">
+    <p v-if="filters.busy" class="empty">Asking the projects one by one, this can take a minute.</p>
+    <template v-else-if="!filters.data && !filters.error"><p>These accounts are on many projects, so the filter logs are only read when you ask.</p><button type="button" class="btn btn-default" @click="load(tool.data)">Read {{ plural(Math.min(checks, 200), 'filter log') }}</button></template>
+    <div v-if="filters.error" class="alert alert-danger" role="alert">{{ filters.error }}</div>
+    <template v-if="filters.data">
+      <p class="small">Hits that the projects show to everyone. Hits of some hidden filters are missing.</p>
+      <div v-if="filters.data.left.length" class="alert alert-warning">Not checked: {{ filters.data.left.join(', ') }}.</div>
+      <div v-if="filters.data.closed.length" class="alert alert-info">Could not read the filter log of {{ filters.data.closed.join(', ') }}, it may not be public there.</div>
+      <div v-if="filters.data.more.length" class="alert alert-info">Only the last 50 hits are shown for {{ filters.data.more.join(', ') }}.</div>
+      <div v-if="filters.data.hits.length" class="filters">
+        <select-box v-model="kind" :items="kindMenu" label="Kind of filter"/>
+        <select-box v-if="people.length > 2" v-model="user" :items="people" label="Account"/>
+      </div>
+      <data-table class="tight" :columns="hitColumns" :rows="hits" caption="Filter hits" empty="No filter hits.">
+        <template #filter="{ row }"><a v-if="filterUrl(row)" :href="filterUrl(row)">{{ row.filter }}</a><template v-else>{{ row.filter }}</template><div class="tiny">{{ kinds[row.kind] }}<template v-if="row.number">, {{ row.number }}</template></div></template>
+        <template #title="{ row }">{{ row.title }}<div class="tiny">{{ row.wiki }}, {{ row.action }}<template v-if="tool.data.users.length > 1"> by {{ row.user }}</template></div></template>
+        <template #result="{ row }">{{ row.result.map(r => results[r] || r).join(', ') || 'Only logged' }}<div class="tiny links"><a v-if="row.log" :href="wikiUrl(site(row.wiki), 'Special:AbuseLog/' + row.log)">Log</a><a v-if="row.revid" :href="wikiUrl(site(row.wiki), 'Special:Diff/' + row.revid)">Diff</a></div></template>
+      </data-table>
+    </template>
+  </div>
+
+  <div v-show="tab === 'items'" class="part-body">
+    <p class="small">Items they edited, and items of pages they made. Names in bold are the accounts you are checking.</p>
+    <div v-if="tool.data.more_items" class="alert alert-warning">{{ plural(tool.data.more_items, 'older item') }} not shown.</div>
+    <template v-if="tool.data.others.length">
+      <h2>Others who made pages for the same items</h2>
+      <ul class="list-unstyled"><li v-for="o in tool.data.others.slice(0, 20)" :key="o.user"><a :href="central(o.user)">{{ o.user }}</a> <span class="small">{{ plural(o.items.length, 'item') }}</span> <button type="button" class="aslink small" @click="add(o.user)">Add to the form</button></li></ul>
+    </template>
+    <p v-if="!tool.data.items.length" class="empty">No items found.</p>
+    <section v-for="i in tool.data.items" :key="i.id" class="signals">
+      <h3><a :href="wikiUrl(wikidata, i.id)">{{ i.label || i.id }}</a> <span v-if="i.label" class="small">{{ i.id }}</span> <span v-if="i.state" class="label" :class="'label-' + colors[i.state]">{{ names[i.state] }}</span></h3>
+      <div class="charts">
+        <div><h4>{{ plural(i.total, 'linked page') }}</h4>
+          <ul class="list-unstyled"><li v-for="l in i.links" :key="l.wiki"><span class="small">{{ l.wiki }}</span> <a :href="l.url">{{ l.title }}</a><div v-if="l.by" class="tiny">made by <b v-if="checked(l.by)">{{ l.by }}</b><template v-else>{{ l.by }}</template><template v-if="l.at">, <time-ago :at="l.at"/></template></div></li></ul>
+          <p v-if="i.total > i.links.length" class="small">{{ i.links.length ? plural(i.total - i.links.length, 'more page') + ' by others.' : 'Too many pages to look up who made them.' }}</p></div>
+        <div v-if="i.did.length"><h4>Edits on the item</h4>
+          <ul class="list-unstyled"><li v-for="d in i.did.slice(0, 10)" :key="d.id"><a :href="wikiUrl(wikidata, 'Special:Diff/' + d.id)">{{ d.what }}</a> {{ d.wiki }} {{ d.text }}<div class="tiny"><b>{{ d.user }}</b>, <time-ago :at="d.at"/><template v-if="d.reverted">, reverted</template><template v-else-if="d.gone">, link is gone</template></div></li></ul>
+          <p v-if="i.did.length > 10" class="small">{{ plural(i.did.length - 10, 'more edit') }}</p></div>
+      </div>
+    </section>
+  </div>
+
+  <div v-if="tool.data.compare" v-show="tab === 'compare'" class="part-body">
+    <p class="small">These are only hints. Different people can have the same habits.</p>
+    <section v-for="p in pairs.filter(p => p.hints.length)" :key="p.a + '|' + p.b" class="signals">
+      <h3>{{ p.a }} and {{ p.b }} <span class="small">{{ plural(p.hints.length, 'signal') }}</span></h3>
+      <ul class="hints"><li v-for="h in p.hints" :key="h">{{ h }}</li></ul>
+    </section>
+    <p v-if="pairs.some(p => !p.hints.length)" class="small">Nothing in common: {{ pairs.filter(p => !p.hints.length).map(p => p.a + ' and ' + p.b).join('; ') }}.</p>
+    <div class="charts">
+      <section><h2>{{ tool.data.compare.days.labels[0]?.length === 7 ? 'Edits in each month' : 'Edits on each day' }}</h2><chart-box type="bar" :labels="tool.data.compare.days.labels" :sets="days" label="Edits over time"/></section>
+      <section><h2>Hours of the day, UTC</h2><chart-box type="bar" :labels="clock" :sets="hours" label="Edits in each hour"/></section>
+    </div>
+    <h2>Same pages</h2>
+    <data-table class="tight" :columns="sharedColumns" :rows="tool.data.compare.pages" caption="Same pages" empty="They have not edited the same pages.">
+      <template #title="{ row }"><a :href="at(row)">{{ label(row) || row.title }}</a><div class="tiny">{{ row.wiki }}</div><span class="label" :class="'label-' + colors[row.state]">{{ names[row.state] }}</span></template>
+      <template #gap="{ item }">{{ gap(item) }}</template>
+      <template #edits="{ row }"><details><summary>{{ plural(row.edits.length, 'edit') }} by {{ plural(row.users.length, 'account') }}</summary><div v-for="e in steps(row)" :key="e.id">{{ e.user }}, <time-ago :at="e.at"/><template v-if="e.after">, {{ e.after }} later</template></div></details></template>
+    </data-table>
+    <template v-if="tool.data.compare.summaries.length">
+      <h2>Same edit summaries</h2>
+      <p class="small">Without undos and rollbacks. Summaries of deleted edits are not public.</p>
+      <data-table class="tight" :columns="textColumns" :rows="tool.data.compare.summaries" caption="Same edit summaries">
+        <template #users="{ item }"><div v-for="(n, name) in item" :key="name">{{ name }} {{ num(n) }}</div></template>
+      </data-table>
+    </template>
+    <template v-if="tool.data.compare.tags.length">
+      <h2>Same tags</h2>
+      <p class="small">How they edit, like on mobile or with the visual editor. Tags about reverts are left out.</p>
+      <data-table class="tight" :columns="tagColumns" :rows="tool.data.compare.tags" caption="Same tags">
+        <template #users="{ item }"><div v-for="(n, name) in item" :key="name">{{ name }} {{ n }}%</div></template>
+      </data-table>
+    </template>
+  </div>
 </template>`
 };
