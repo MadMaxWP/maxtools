@@ -15,7 +15,7 @@ export const ToolForm = {
   <slot/>
   <div class="filters"><button type="submit" class="btn btn-primary" :disabled="tool.busy">{{ button }}</button></div>
 </form>
-<template v-if="tool.busy"><loading-bar/><p v-if="note" class="small">{{ note }}</p></template>
+<template v-if="tool.busy"><loading-circle/><p v-if="note" class="small">{{ note }}</p></template>
 <div v-if="tool.error" class="alert alert-danger" role="alert">{{ tool.error }}</div>
 <p v-if="tool.data && tool.data.at" class="small">Checked <time-ago :at="tool.data.at"/>. <button type="button" class="aslink" @click="tool.run(true)">Check again</button></p>
 <template v-if="list.length && !tool.data && !tool.busy">
