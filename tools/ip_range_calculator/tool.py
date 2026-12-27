@@ -16,6 +16,9 @@ def run(args):
         raise Problem("Please enter some IPs.")
     if len({ip.version for ip in ips}) > 1:
         raise Problem("IPv4 and IPv6 can't be in the same range.")
+    kind = args.get("type")
+    if kind and kind != str(ips[0].version):
+        raise Problem(f"These are IPv{ips[0].version} IPs. Please change the type.")
     net = ipaddress.ip_network(ips[0])
     while not all(ip in net for ip in ips):
         net = net.supernet()
