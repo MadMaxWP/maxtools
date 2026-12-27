@@ -47,7 +47,7 @@ def login_needed(tool):
 def refused(tool):
     if login_needed(tool) and auth.user() in settings.blocked:
         return "You can't use this page."
-    if hasattr(tool, "groups") and not set(tool.groups) & set(auth.groups()):
+    if hasattr(tool, "groups") and auth.user() not in getattr(tool, "allowed", []) and not set(tool.groups) & set(auth.groups()):
         return "This page is only for " + ", ".join(g.replace("-", " ") + "s" for g in tool.groups) + "."
     return ""
 
