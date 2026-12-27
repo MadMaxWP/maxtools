@@ -124,6 +124,11 @@ class Tests(unittest.TestCase):
         with patch.object(auth, "groups", return_value=["global-interface-editor"]):
             self.assertIn(b"only for stewards", self.web.get(url).data)
             self.assertEqual(self.web.post(url + "run", data={"users": "A"}).status_code, 403)
+            self.log_in("EggRoll97")
+            self.assertEqual(self.web.get(url).status_code, 200)
+            self.assertEqual(self.web.post(url + "run", data={"users": ""}).json["error"], "Please enter a username.")
+            with patch.object(settings, "blocked", ["EggRoll97"]):
+                self.assertEqual(self.web.get(url).status_code, 403)
 
     def test_cleanup_names(self):
         self.assertEqual(cleanup.usernames("User:some_user\n\n ~2026-1-2\nSome user"), ["Some user", "~2026-1-2"])
