@@ -2,9 +2,9 @@
 {% block main %}
 {% for name, list in groups if list %}
 <h2>{{ name }}</h2>
-<ul class="list">
+<ul class="list-group">
   {% for t in list %}
-  <li><a href="{{ t.url }}">{{ t.title }}</a>{% set notes = [t.where, t.note, "login needed" if t.login and not user]|select|join(", ") %}{% if notes %} <span class="small">{{ notes }}</span>{% endif %}<p>{{ t.about }}</p></li>
+  <li class="list-group-item"><a href="{{ t.url }}">{{ t.title }}</a>{% set notes = [t.where, t.note, "login needed" if t.login and not user]|select|join(", ") %}{% if notes %} <span class="small">{{ notes }}</span>{% endif %}<p class="small">{{ t.about }}</p></li>
   {% endfor %}
 </ul>
 {% endfor %}
