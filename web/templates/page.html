@@ -6,7 +6,7 @@
 {% endblock %}
 {% block main %}
 <h1>{{ title }}{% if where %} <span class="small">{{ where }}</span>{% endif %}</h1>
-<div id="app"><div class="progress"><div class="progress-bar progress-bar-striped active" role="progressbar" aria-label="Loading" style="width: 100%"></div></div></div>
+<div id="app"><div class="loading" role="status" aria-label="Loading"></div></div>
 <noscript><p class="empty">This page needs JavaScript.</p></noscript>
 <script type="application/json" id="page">{{ page|tojson }}</script>
 <script type="module" src="/js/main.js?v={{ v }}"></script>
