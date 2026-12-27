@@ -47,7 +47,7 @@ def openapi():
     error = {"description": "Error", "content": {"application/json": {"example": {"error": "What went wrong."}}}}
     return jsonify({
         "openapi": "3.0.3",
-        "info": {"title": "Maxtools API", "version": "1"},
+        "info": {"title": "maxtools API", "version": "1"},
         "servers": [{"url": "/api/v1", "description": "Version 1"}],
         "paths": {"/" + name: {"get": {
             "summary": api.about,
