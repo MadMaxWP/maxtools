@@ -55,6 +55,9 @@ class Tests(unittest.TestCase):
         for bad in ("", "x", "192.0.2.1 2001:db8::1"):
             with self.assertRaises(Problem):
                 ip_range.run({"ips": bad})
+        self.assertEqual(ip_range.run({"ips": "2001:db8::1", "type": "6"})["range"], "2001:db8::1/128")
+        with self.assertRaises(Problem):
+            ip_range.run({"ips": "2001:db8::1", "type": "4"})
 
     def test_username(self):
         self.assertEqual(wiki.username({"user": " some_user "}), "Some user")
