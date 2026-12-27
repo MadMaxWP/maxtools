@@ -13,7 +13,7 @@ export default {
     return { tool: useTool({}, { open: true }), find, some, columns, color, enwiki };
   },
   template: `
-<loading-bar v-if="tool.busy"/>
+<loading-circle v-if="tool.busy"/>
 <div v-if="tool.error" class="alert alert-danger" role="alert">{{ tool.error }}</div>
 <template v-if="tool.data">
   <input v-model="find" type="search" class="form-control find" placeholder="Find a job" aria-label="Find a job">
