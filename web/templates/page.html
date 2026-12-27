@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block head %}
 <script type="importmap">
-{"imports": {"vue": {{ assets.vue|tojson }}, "@wikimedia/codex": {{ assets.codex|tojson }}, "@wikimedia/codex-icons": {{ assets.icons|tojson }}, "kit": "/js/kit.js?v={{ v }}"}}
+{"imports": {"vue": {{ assets.vue|tojson }}, "kit": "/js/kit.js?v={{ v }}"}}
 </script>
 {% endblock %}
 {% block main %}
 <h1>{{ title }}{% if where %} <span class="small">{{ where }}</span>{% endif %}</h1>
-<div id="app"><div class="cdx-progress-indicator loading"><span class="cdx-progress-indicator__indicator" role="progressbar" aria-label="Loading"></span></div></div>
+<div id="app"><div class="progress"><div class="progress-bar progress-bar-striped active" role="progressbar" aria-label="Loading" style="width: 100%"></div></div></div>
 <noscript><p class="empty">This page needs JavaScript.</p></noscript>
 <script type="application/json" id="page">{{ page|tojson }}</script>
 <script type="module" src="/js/main.js?v={{ v }}"></script>
