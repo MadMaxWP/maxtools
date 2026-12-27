@@ -13,13 +13,13 @@ export const ToolForm = {
   template: `
 <form class="form" @submit.prevent="tool.run()">
   <slot/>
-  <div class="row"><cdx-button type="submit" action="progressive" weight="primary" :disabled="tool.busy">{{ button }}</cdx-button></div>
+  <div class="filters"><button type="submit" class="btn btn-primary" :disabled="tool.busy">{{ button }}</button></div>
 </form>
-<template v-if="tool.busy"><cdx-progress-bar aria-label="Loading"/><p v-if="note" class="small">{{ note }}</p></template>
-<cdx-message v-if="tool.error" type="error">{{ tool.error }}</cdx-message>
+<template v-if="tool.busy"><loading-bar/><p v-if="note" class="small">{{ note }}</p></template>
+<div v-if="tool.error" class="alert alert-danger" role="alert">{{ tool.error }}</div>
 <p v-if="tool.data && tool.data.at" class="small">Checked <time-ago :at="tool.data.at"/>. <button type="button" class="aslink" @click="tool.run(true)">Check again</button></p>
 <template v-if="list.length && !tool.data && !tool.busy">
   <h2>Recent searches</h2>
-  <ul class="plain"><li v-for="x in list" :key="label(x)"><button type="button" class="aslink" @click="open(x)">{{ label(x) }}</button> <span class="small"><time-ago :at="x.at"/></span></li></ul>
+  <ul class="list-unstyled"><li v-for="x in list" :key="label(x)"><button type="button" class="aslink" @click="open(x)">{{ label(x) }}</button> <span class="small"><time-ago :at="x.at"/></span></li></ul>
 </template>`
 };
