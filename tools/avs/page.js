@@ -57,19 +57,19 @@ export default {
   },
   template: `
 <tool-form :tool="tool" recent note="This can take a minute for users with edits on many projects.">
-  <cdx-field><template #label>Username</template><cdx-text-input v-model="tool.form.user"/></cdx-field>
-  <cdx-field optional optional-flag="(optional)"><template #label>Only on these projects</template><cdx-text-input v-model="tool.form.wikis" autocapitalize="off" spellcheck="false"/><template #help-text>Like enwiki, metawiki. Empty for all projects.</template></cdx-field>
+  <form-field label="Username"><input v-model="tool.form.user" type="text" class="form-control"></form-field>
+  <form-field label="Only on these projects" optional help="Like enwiki, metawiki. Empty for all projects."><input v-model="tool.form.wikis" type="text" class="form-control" autocapitalize="off" spellcheck="false"></form-field>
 </tool-form>
 <template v-if="tool.data">
-  <cdx-message v-if="tool.data.failed.length" type="warning">Could not check {{ tool.data.failed.join(', ') }}.</cdx-message>
-  <cdx-message v-if="tool.data.none?.length" type="warning">{{ tool.data.user }} has no edits on {{ tool.data.none.join(', ') }}.</cdx-message>
+  <div v-if="tool.data.failed.length" class="alert alert-warning">Could not check {{ tool.data.failed.join(', ') }}.</div>
+  <div v-if="tool.data.none?.length" class="alert alert-warning">{{ tool.data.user }} has no edits on {{ tool.data.none.join(', ') }}.</div>
   <div class="head"><h2><a :href="wikiUrl('https://meta.wikimedia.org', 'Special:CentralAuth/' + tool.data.user)">{{ tool.data.user }}</a></h2>
-    <cdx-button @click="share">{{ copied || 'Copy link' }}</cdx-button></div>
+    <button type="button" class="btn btn-default" @click="share">{{ copied || 'Copy link' }}</button></div>
   <p v-if="!all" class="empty">No undos or rollbacks found.</p>
   <template v-else>
     <div v-if="tool.data.last" class="charts">
       <data-table :columns="sumColumns" :rows="summary" caption="Summary"/>
-      <table class="facts"><tbody>
+      <table class="table facts"><tbody>
         <tr><th>First one</th><td><time-ago :at="tool.data.first"/></td></tr>
         <tr><th>Latest one</th><td><time-ago :at="tool.data.latest"/></td></tr>
         <tr><th>Busiest month</th><td>{{ best.key }}, {{ num(best.total) }}</td></tr>
