@@ -13,6 +13,8 @@ title = "SWMT Cleanup"
 about = "What is left to revert or delete of an account on all projects."
 where = "Global"
 groups = ("steward", "global-sysop", "global-rollbacker")
+# can open it without one of the groups
+allowed = ["EggRoll97"]
 # part=filters gives the filter hits
 fields = ("users", "part")
 keep = 600
