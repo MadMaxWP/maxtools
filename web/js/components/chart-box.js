@@ -13,13 +13,12 @@ export const ChartBox = {
   setup(p) {
     const canvas = ref(null), failed = ref(false);
     let chart = null;
-    const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     async function draw() {
       try { await load(); } catch (e) { failed.value = true; return; }
       if (!canvas.value) return;
       if (chart) chart.destroy();
-      window.Chart.defaults.color = css('--color-base');
-      window.Chart.defaults.borderColor = css('--border-color-muted') || css('--border-color-subtle');
+      window.Chart.defaults.color = getComputedStyle(document.body).color;
+      window.Chart.defaults.borderColor = document.documentElement.dataset.theme === 'dark' ? '#444' : '#ddd';
       chart = new window.Chart(canvas.value, {
         type: p.type, data: { labels: p.labels, datasets: p.sets.map(s => ({ borderWidth: 0, ...s })) },
         options: { maintainAspectRatio: false, animation: false, plugins: { legend: { position: 'bottom', display: p.type === 'pie' || p.sets.length > 1 } }, ...p.options }
