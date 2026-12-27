@@ -6,19 +6,20 @@ import settings
 settings.secret_key = "test"
 
 from app import app
-from core import apis, auth, cache, pages, wiki
+from core import apis, auth, cache, db, pages, wiki
 from core.errors import Problem
 from core.wikitext import pieces
 from reports.prod_summary import tool as prod
 from tools.ip_range_calculator import tool as ip_range
 from tools.stats_for_ral import tool as ral
-from tools.swmt_cleanup import compare, items
+from tools.swmt_cleanup import compare, filters, items
 from tools.swmt_cleanup import tool as cleanup
 
 
 class Tests(unittest.TestCase):
     def setUp(self):
         self.web = app.test_client()
+        cleanup.known.clear()
 
     def log_in(self, name):
         with self.web.session_transaction() as session:
@@ -131,11 +132,48 @@ class Tests(unittest.TestCase):
                 cleanup.usernames(bad)
 
     def test_cleanup_accounts(self):
-        info = {"name": "A", "merged": [{"wiki": "enwiki", "url": "https://en.wikipedia.org", "editcount": 3}]}
-        blocks = lambda site, **p: {"query": {"globalblocks": [{"expiry": "infinity"}] if p["bgtargets"] == "~2026-1-2" else []}}
-        with patch.object(wiki, "global_user", return_value=info), patch.object(wiki, "api", side_effect=blocks):
+        info = lambda name: {"name": name, "merged": [{"wiki": "enwiki", "url": "https://en.wikipedia.org", "editcount": 3}]}
+        asked = []
+
+        def blocks(site, **p):
+            asked.append(p["bgtargets"])
+            return {"query": {"globalblocks": [{"target": old, "expiry": "infinity"} for name, old in (("~2026-1-2", "~2026-1-2"), ("New", "Old")) if name in p["bgtargets"].split("|")]}}
+
+        with patch.object(wiki, "global_user", side_effect=info), patch.object(wiki, "api", side_effect=blocks):
             users = cleanup.accounts(["A", "~2026-1-2"])[0]
-        self.assertEqual([(u["temp"], u["global_block"]) for u in users], [(False, ""), (True, "infinity")])
+            self.assertEqual([(u["temp"], u["global_block"]) for u in users], [(False, ""), (True, "infinity")])
+            self.assertEqual(asked, ["A|~2026-1-2"])
+            self.assertEqual([u["global_block"] for u in cleanup.accounts(["A", "New"])[0]], ["", "infinity"])
+
+    def test_cleanup_domain(self):
+        for text, site in {"https://com.example.www.": "example.com", "http://com.example.": "example.com", "https://V4.192.0.2.1.": "192.0.2.1", "mailto:x": ""}.items():
+            self.assertEqual(cleanup.domain(text), site, text)
+
+    def test_cleanup_compare(self):
+        n = iter(range(1, 99))
+
+        def page(name, title, edits, ns=0, sites=()):
+            rows = [{"user": u, "id": next(n), "parent": parent, "time": time, "tags": set(tags), "comment": comment, "reverted": False} for u, time, parent, comment, tags in edits]
+            return {"wiki": name, "id": next(n), "ns": ns, "title": title, "state": "delete", "sites": list(sites), "edits": rows}
+
+        mobile = ["mobile edit", "mw-reverted"]
+        pages = [
+            page("enwiki", "Casino", [("A", "20260101100000", 0, "/* top */ Best casino", mobile), ("B", "20260101100030", 1, "best casino", mobile)], sites=["spam.example", "google.com"]),
+            page("frwiki", "casino", [("B", "20260101100500", 0, "", mobile)], sites=["spam.example", "google.com"]),
+            page("enwiki", "User talk:A", [("B", "20260101100600", 5, "Undid it", [*mobile, "mw-undo"])], ns=3),
+            page("frwiki", "Other", [("C", "20260301000000", 5, "Undid it", ["mw-undo"])]),
+        ]
+        infos = [{"user": u, "temp": False, "registered": f"2026-01-01T0{i}:00:00+00:00"} for i, u in enumerate("ABC")]
+        infos[2]["registered"] = ""
+        found = compare.compare(pages, {}, infos, cleanup.maker)
+        text = " | ".join(found["pairs"][0]["hints"])
+        for part in ("1 same page, closest edits 30 seconds", "different projects: 1", "B edited 1 page that A made", "talk page of A", "1 same website in pages they made: spam.example",
+                     "1 same edit summary, like “Best casino”", "A made 1 edit within 10 minutes of B, on 1 day", "Registered 1 hour apart"):
+            self.assertIn(part, text)
+        self.assertNotIn("google", text)
+        self.assertEqual([p["hints"] for p in found["pairs"][1:]], [[], []])
+        self.assertEqual(found["tags"], [{"tag": "mobile edit", "users": {"A": 100, "B": 100}}])
+        self.assertEqual(found["summaries"], [{"text": "Best casino", "users": {"A": 1, "B": 1}}])
 
     def test_cleanup_state(self):
         edit = lambda number, parent, reverted=False: {"user": "A", "id": number, "parent": parent, "reverted": reverted}
@@ -157,6 +195,19 @@ class Tests(unittest.TestCase):
             "/* clientsitelink-remove:1||frwiki */ A": "page deleted", "/* wbsetclaim-create:2||1 */ [[P31]]": "statement", "hello": "edit",
         }.items():
             self.assertEqual(items.describe(comment)["what"], what, comment)
+
+    def test_cleanup_filters(self):
+        def log(site, **p):
+            if "fr." in site:
+                raise Problem("no")
+            hit = lambda name, number="", user=p["afluser"]: {"user": user, "filter": name, "filter_id": number, "timestamp": "2026-01-01T00:00:00Z", "result": "warn,tag"}
+            return {"query": {"abuselog": [hit("Links", "global-7"), hit("Own", "3"), hit("Spam"), hit("Caps"), hit("Both"), hit("Odd"), hit("Own", "3", "B")]}, "continue": {}}
+
+        names = {"enwiki": [(5, "Caps", 0), (6, "Both", 0)], "metawiki": [(9, "Spam", 1), (10, "Both", 1), (11, "Odd", 0)]}
+        with patch.object(wiki, "api", side_effect=log), patch.object(db, "on_wikis", return_value=(names, [])):
+            found = filters.find({"A": [("enwiki", "https://en.wikipedia.org"), ("frwiki", "https://fr.wikipedia.org")]})
+        self.assertEqual([(h["kind"], h["number"]) for h in found["hits"]], [("global", "7"), ("local", "3"), ("global", "9"), ("local", "5"), ("", ""), ("", "")])
+        self.assertEqual((found["closed"], found["more"], found["left"]), (["frwiki"], ["A on enwiki"], []))
 
     def test_cleanup_gaps(self):
         edits = [{"user": u, "time": f"202601010000{s}"} for u, s in (("A", "00"), ("B", "30"), ("B", "50"), ("A", "55"))]
