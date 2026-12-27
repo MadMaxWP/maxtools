@@ -30,6 +30,7 @@ Options for `tool.py`:
 | --- | --- |
 | `login = True` | needs a login |
 | `groups = ("steward",)` | only for these global groups |
+| `allowed = ["Name"]` | people who can open it without one of the groups |
 | `keep = 600` and `fields = ("user",)` | keep answers for 600 seconds, `fields` are the names in the form |
 | `recent = True` | show recent searches |
 
