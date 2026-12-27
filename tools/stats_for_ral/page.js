@@ -18,20 +18,20 @@ export default {
   },
   template: `
 <tool-form :tool="tool" note="This can take a minute.">
-  <cdx-field><template #label>Redirects waiting for review, at least</template><cdx-text-input v-model="tool.form.queue" inputmode="numeric"/></cdx-field>
-  <cdx-field><template #label>Redirects created, at least</template><cdx-text-input v-model="tool.form.created" inputmode="numeric"/></cdx-field>
-  <cdx-field><template #label>Deleted redirects, at most</template><cdx-text-input v-model="tool.form.deleted" inputmode="numeric"/></cdx-field>
+  <form-field label="Redirects waiting for review, at least"><input v-model="tool.form.queue" type="text" class="form-control" inputmode="numeric"></form-field>
+  <form-field label="Redirects created, at least"><input v-model="tool.form.created" type="text" class="form-control" inputmode="numeric"></form-field>
+  <form-field label="Deleted redirects, at most"><input v-model="tool.form.deleted" type="text" class="form-control" inputmode="numeric"></form-field>
 </tool-form>
 <template v-if="tool.data">
-  <div class="head"><h2>{{ plural(rows.length, 'user') }}</h2><cdx-select v-model:selected="only" :menu-items="filters" aria-label="Blocked"/></div>
+  <div class="head"><h2>{{ plural(rows.length, 'user') }}</h2><select-box v-model="only" :items="filters" label="Blocked"/></div>
   <data-table :key="only" :columns="columns" :rows="rows" file="ral" caption="Users">
     <template #user="{ item }"><a :href="enwiki('User:' + item)">{{ item }}</a></template>
     <template #block="{ row }">{{ block(row) }}</template>
-    <template #more="{ row }"><cdx-button size="small" @click="open = row">Details</cdx-button></template>
+    <template #more="{ row }"><button type="button" class="btn btn-default btn-sm" @click="open = row">Details</button></template>
   </data-table>
-  <cdx-dialog v-if="open" :open="true" :title="open.user" use-close-button @update:open="open = null">
+  <pop-up v-if="open" :title="open.user" @close="open = null">
     <p><a :href="xtools(open.user)">Redirects on XTools</a></p>
-    <table class="facts"><tbody>
+    <table class="table facts"><tbody>
       <tr v-if="open.block"><th>Blocked</th><td><time-ago :at="open.block.since"/> by {{ open.block.by }}<template v-if="open.block.until">, ends <time-ago :at="open.block.until"/></template><br>{{ open.block.reason }}</td></tr>
       <tr><th>First redirect</th><td><time-ago :at="open.first"/></td></tr>
       <tr><th>Last redirect</th><td><time-ago :at="open.last"/></td></tr>
@@ -48,6 +48,6 @@ export default {
       <tr><th>Longest break</th><td>{{ plural(open.gap, 'day') }}</td></tr>
       <tr><th>Pattern</th><td>{{ open.bursts ? 'Mostly at once' : 'Spread out' }}</td></tr>
     </tbody></table>
-  </cdx-dialog>
+  </pop-up>
 </template>`
 };
