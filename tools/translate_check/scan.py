@@ -1,7 +1,9 @@
 import re
 
+from tools.translate_check import documentation
+
 codes = "pre|syntaxhighlight|source|math|chem|score|timeline|graph|mapframe|maplink|templatedata"
-code = re.compile(rf"<({codes})(?=[\s>])[^<>]*(?<!/)>.*?</\1\s*>", re.S | re.I)
+code = re.compile(rf"""<({codes})(?=[\s>])(?:[^<>"']|"[^"]*"|'[^']*')*(?<!/)>.*?</\1\s*>""", re.S | re.I)
 comment = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 runs = re.compile(r"\{{2,}|\}{2,}|\[\[+|\]\]+|\|")
 html = re.compile(r"<(/?)([a-z][a-z0-9]*)\b[^<>]*?(/?)>", re.I)
@@ -127,13 +129,13 @@ def generated_ranges(text, found):
             start = None
 
 
-def outside_lines(source, view):
+def outside_lines(source, view, doc="", vocabulary=((), ())):
     # count masked newlines when reporting source lines
     chars = list(view)
     for m in re.finditer("\n", source):
         chars[m.start()] = "\n"
     view = "".join(chars)
-    hidden = []
+    hidden = list(documentation.input_settings(view))
     for g in gallery.finditer(view):
         for pattern in (gallery_file, gallery_option):
             hidden.extend(m.span() for m in pattern.finditer(view, g.start(1), g.end(1)))
@@ -143,14 +145,15 @@ def outside_lines(source, view):
     view = re.sub(r"(?:https?:)?//[^\s\]]+|(?<![\w.+-])[\w.+-]+@[\w.-]+\.\w+", blank, view)
     view = re.sub(r"^[ \t:]*(?:\{\||\|-).*$", blank, view, flags=re.M)
     view = re.sub(r"""^[ \t]*\|[ \t]*data-sort-value=["']([A-Z]{2,3})["'][ \t]*\|[ \t]*\1[ \t]*$""", blank, view, flags=re.M)
-    view = re.sub(r"(?:^|(?<=\|\|)|(?<=!!))[ \t]*[|!]?[ \t]*(?:style|scope|width|height|align|valign|class|id|rowspan|colspan|data-[\w-]+)[ \t]*=[^|\n]*\|(?!\|)", blank, view, flags=re.M | re.I)
+    view = re.sub(r"(?:^|(?<=\|\|)|(?<=!!))[ \t]*[|!]?[ \t\0]*(?:style|scope|width|height|align|valign|class|id|rowspan|colspan|data-[\w-]+)[ \t]*=[^|\n]*\|(?!\|)", blank, view, flags=re.M | re.I)
+    literals = documentation.Literals(source, doc, vocabulary)
     at = 0
     for line in view.split("\n"):
         raw = source[at:at + len(line)]
         if re.search(r"\[\[\s*:?(?:user(?: talk)?:|special:contributions/)", raw, re.I):
             line = signature.sub(blank, line)
         words = line.strip("\0 \t|!")
-        if words and not (line.lstrip().startswith("|") and babel.fullmatch(words)):
+        if not literals.row(raw, line) and words and not (line.lstrip().startswith("|") and babel.fullmatch(words)):
             if re.search(r"[^\W\d_]{2,}|[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]|[^\W\d_][\u0900-\u0903\u093a-\u094f]", words):
                 yield at, at + len(line)
         at += len(line) + 1
