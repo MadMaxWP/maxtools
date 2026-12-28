@@ -297,6 +297,192 @@ More
         self.assertIn("[[]]", rows[0]["text"])
         self.assertIn("{{}}", rows[1]["text"])
 
+    def test_rights_and_real_strings(self):
+        text = body("Intro") + """
+{| class="wikitable"
+! <translate>Right</translate>
+! <translate>Description</translate>
+! <translate>User groups that have this right by default</translate>
+!scope="col" | Versions
+|-
+| abusefilter-modify
+| {{int|right-abusefilter-modify}}
+| sysop, bot
+| 1.19+
+|-
+| custompermission
+| Click to enable the filter
+| customgroup
+| 2
+|}
+| Other prose"""
+        vocabulary = tool.read_vocabulary({"usergroups": [{"name": "customgroup", "rights": ["custompermission"]}]})
+        c = page.Checker(text, title="Extension:Another", vocabulary=vocabulary)
+        self.assertEqual([text[j.start:j.end] for j in c.run() if j.key == "outside"],
+                         ['!scope="col" | Versions', '| Click to enable the filter', '| Other prose'])
+        self.assertEqual(fixed(text, title="Extension:Another", vocabulary=vocabulary), text)
+
+    def test_compact_permission_table(self):
+        text = body("Intro") + """
+{|
+! <translate>Right</translate> !! <translate>Group</translate> !! <translate>Description</translate>
+|-
+| example-edit || sysop || <translate>Change a page</translate>
+|-
+| example-add || bot || <translate>Available options:</translate> rc, udp, rcandudp
+|-
+| example-add || bot || Create a new page
+|-
+| edit, allow other changes
+|}
+* <translate>Examples:</translate> apples, pears"""
+        c = page.Checker(text, title="Help:Example", vocabulary=({"edit"}, set()))
+        self.assertEqual([text[j.start:j.end] for j in c.run() if j.key == "outside"],
+                         ["| example-add || bot || Create a new page", "| edit, allow other changes",
+                          "* <translate>Examples:</translate> apples, pears"])
+        c = page.Checker(text.replace(" !! ", " || "), title="Help:Example", vocabulary=({"edit"}, set()))
+        self.assertEqual(sum(j.key == "outside" for j in c.run()), 3)
+
+    def test_permission_table(self):
+        text = body("Intro") + """
+{| class="wikitable"
+!Filter property
+!User right to view
+!User group default
+!Trigger
+|-
+|private
+|example-view-private<br>
+example-modify
+|sysop
+|Tick the checkbox
+|-
+|suppressed
+|viewsuppressed
+|suppressor
+|Ask a supervisor
+|}
+==== Filter properties that restrict access ===="""
+        c = page.Checker(text, title="Extension:Example")
+        self.assertEqual([text[j.start:j.end] for j in c.run() if j.key == "outside"],
+                         ["!Filter property", "!User right to view", "!User group default", "!Trigger",
+                          "|Tick the checkbox", "|Ask a supervisor", "==== Filter properties that restrict access ===="])
+
+    def test_api_values(self):
+        text = body("Intro") + """
+=== list=examples (ex) ===
+* <code>exdir</code> - <translate>Direction:</translate> older, newer
+* <code>exprop</code> - <translate>Properties:</translate> (id|user|!hidden)
+* <translate>Properties:</translate> check the settings
+* [[d:Special:ApiHelp/query+examples|examples]]
+* [[d:Special:ApiHelp/query+examples|Browse the available examples]]"""
+        c = page.Checker(text, title="API:Examples")
+        self.assertEqual([text[j.start:j.end] for j in c.run() if j.key == "outside"], [text.splitlines()[-3], text.splitlines()[-1]])
+
+    def test_technical_notes(self):
+        for title, label in (("Help:Images", "Help page"), ("Extension:Demo", "Extension documentation"),
+                             ("Manual:Settings", "Manual page"), ("API:Help", "API documentation"),
+                             ("Template:Example/doc", "Template documentation"), ("Module:Example/doc", "Module documentation")):
+            d = tool.check(body("Intro"), title, tool.sites["mediawiki"], None)
+            self.assertTrue(d["notes"][0].startswith(label), title)
+        self.assertEqual(tool.check(body("Intro"), "News", meta, None)["notes"], [])
+        self.assertIn("open", keys("<translate>Oops", title="Extension:Demo"))
+        self.assertIn("outside", keys(body("Intro") + "\n| bot", title="News"))
+        self.assertIn("outside", keys(body("Intro") + "\n| sysop can edit", title="Manual:Rights"))
+
+    def test_functions_and_heading_text(self):
+        text = body("Intro") + """
+==== mw.text.decode ====
+==== rawset ====
+<code>rawset( table, k, v )</code>
+=== #expr ===
+=== Using the parser ===
+{| class="wikitable"
+!<translate>Function name</translate>
+!<translate>Description</translate>
+|-
+!scope="row"|BETADIST
+|Calculates a distribution
+|}"""
+        c = page.Checker(text, title="Help:Examples")
+        self.assertEqual([text[j.start:j.end] for j in c.run() if j.key == "outside"],
+                         ["=== Using the parser ===", "|Calculates a distribution"])
+
+    def test_doc_code_blocks(self):
+        text = body("Intro") + """
+<mapframe text="<translate nowrap>My map</translate>" width="200">
+{"type":"FeatureCollection", "features":[]}
+</mapframe>
+<inputbox>
+type=create
+page=Project:Example
+buttonlabel=<translate nowrap>Start</translate>
+placeholder=Enter a title
+</inputbox>
+Outside instructions"""
+        c = page.Checker(text, title="Help:Maps")
+        self.assertEqual([text[j.start:j.end] for j in c.run() if j.key == "outside"],
+                         ["placeholder=Enter a title", "Outside instructions"])
+        self.assertEqual(fixed(text, title="Help:Maps"), text)
+
+    def test_rendered_examples(self):
+        example = "[[File:Example.png|thumb|Caption 1]]"
+        text = body("Intro") + '\n<syntaxhighlight lang="wikitext">\n' + example + "\n</syntaxhighlight>\n" + example
+        self.assertEqual(keys(text, title="Help:Images"), [])
+        self.assertEqual(fixed(text, title="Help:Images"), text)
+        self.assertIn("caption", keys(text + "\n[[File:Real.jpg|thumb|Real caption]]", title="Help:Images"))
+        code = body("Use <code><nowiki>[[</nowiki>{{FULLPAGENAME}}#Anchor]]</code> here.")
+        self.assertNotIn("split", keys(code, title="Help:Links"))
+        self.assertIn("split", keys(code.replace("here.", "here. [[Broken"), title="Help:Links"))
+
+    def test_localized_files(self):
+        pic = "[[{{lm|Example|png|-}}|frameless|center|200px|alt=<translate nowrap>View</translate>]]"
+        self.assertEqual(keys(body("Intro") + "\n" + pic, title="Help:Editor", site=tool.sites["mediawiki"]), [])
+        self.assertIn("outside", keys(body("Intro") + "\n" + pic.replace("200px", "Caption"), site=tool.sites["mediawiki"]))
+
+    def test_sparql_comments_are_not_lists(self):
+        text = body("Intro") + "\n{{SPARQL|query=\n# <translate nowrap>Example</translate>\n\n#defaultView:Map\nSELECT * WHERE { ?x ?p ?y }\n}}"
+        self.assertNotIn("list-gap", keys(text, site=tool.sites["wikidata"]))
+        self.assertEqual(fixed(text), text)
+        self.assertIn("list-gap", keys(text + "\n# One\n\n# Two"))
+
+    def test_wikidata_identifiers(self):
+        text = body("See {{Q|123}}, {{P|P31}}, [[Q42]] and [[Property:P31]].")
+        self.assertEqual(keys(text, site=tool.sites["wikidata"]), [])
+        self.assertIn("template", keys(body("See {{Q|123|Label}}."), site=tool.sites["wikidata"]))
+        self.assertIn("link-lang", keys(body("See [[Q42]]."), site=meta))
+        self.assertEqual(keys(body("See [[Z123]]."), site=tool.sites["wikifunctions"]), [])
+
+    def test_template_boundaries(self):
+        text = "<noinclude><languages/>\n<translate><!--T:1--> </noinclude>Welcome<noinclude></translate></noinclude>"
+        self.assertNotIn("split", keys(text))
+        self.assertIn("split", keys(text.replace("Welcome", "[[Broken")))
+        self.assertIn("split", keys(body("Welcome<noinclude>")))
+
+    def test_protected_replies(self):
+        text = body("Intro") + "\n# A reply [[User:Example|Example]] 12:15, 8 May 2026 (UTC)\nMore instructions"
+        c = page.Checker(text)
+        self.assertEqual([text[j.start:j.end] for j in c.run() if j.key == "outside"], ["More instructions"])
+        sample = "=== [[User:Example]] 12 points ===\n# [[fr:Example]] 5 points\n# [[de:Example]] 7 points\n"
+        log = body("Intro") + "\n" + sample * 5 + "Please read the instructions"
+        self.assertEqual(keys(log), ["outside"])
+        self.assertEqual(fixed(log), log)
+
+    def test_heading_fixes_keep_marker_and_text(self):
+        marked = body("<!--T:17-->\n== Heading ==\nBody")
+        self.assertEqual(fixed(marked, False), marked)
+        self.assertEqual(fixed(marked), body("<!--T:17-->\n== Heading ==\n\nBody"))
+        double = "<languages />\n== <translate>A</translate> and <translate>B</translate> =="
+        self.assertEqual(fixed(double), double)
+
+    def test_large_marked_pages(self):
+        text = body("<!--T:1-->\nRead this.") + "\n<syntaxhighlight lang=\"text\">" + "value\n" * 80000 + "</syntaxhighlight>"
+        data = tool.check(text, "Help:Large example", meta, None)
+        self.assertEqual(len(data["units"]), 1)
+        self.assertEqual(data["fixed"]["text"], text)
+        with self.assertRaises(Problem):
+            tool.check("x" * (tool.most + 1), "Help:Example", meta, None)
+
     def test_translation(self):
         def found(source, text, names=None):
             return [k for k, _ in translation.check(source, text, names)]
