@@ -1,0 +1,109 @@
+import re
+
+codes = "pre|syntaxhighlight|source|math|chem|score|timeline|graph|mapframe|maplink|templatedata"
+code = re.compile(rf"<({codes})(?=[\s>])[^<>]*(?<!/)>.*?</\1\s*>", re.S | re.I)
+comment = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
+runs = re.compile(r"\{{2,}|\}{2,}|\[\[+|\]\]+|\|")
+html = re.compile(r"<(/?)([a-z][a-z0-9]*)\b[^<>]*?(/?)>", re.I)
+paired = {
+    "abbr", "b", "bdi", "bdo", "big", "blockquote", "center", "cite", "code", "del", "div", "em", "font", "gallery", "i", "includeonly",
+    "ins", "kbd", "noinclude", "onlyinclude", "poem", "ref", "s", "samp", "section", "small", "span", "strike", "strong", "sub", "sup",
+    "table", "tt", "u", "ul", "ol", "dl", "var",
+}
+# options of [[File:]], the rest is the caption
+file_option = re.compile(r"\s*(?:\d*x?\d+\s*px|thumb|thumbnail|frame|framed|frameless|border|left|right|center|centre|none|baseline|middle|sub|super|top|text-top|bottom|text-bottom|upright)\s*$|\s*(?:thumb|thumbnail|upright|alt|link|lang|page|class|start|end|thumbtime|muted|loop)\s*=.*|\s*\{\{[^{}]*\}\}\s*$", re.S | re.I)
+
+
+def blank(m):
+    return "\0" * len(m[0])
+
+
+# hides what is not wikitext and keeps every position
+def mask(text, hidden):
+    return code.sub(blank, comment.sub(blank, hidden))
+
+
+class Node:
+    def __init__(self, kind, start, end, pipes):
+        self.kind, self.start, self.end, self.pipes = kind, start, end, pipes
+
+    # what is between the pipes, as positions
+    def parts(self):
+        size = 3 if self.kind == "{{{" else 2
+        cuts = [self.start + size - 1, *self.pipes, self.end - size]
+        return [(a + 1, b) for a, b in zip(cuts, cuts[1:])]
+
+
+# templates, parameters and links, matched like the preprocessor of mediawiki
+def nodes(text):
+    stack, found = [], []
+    for m in runs.finditer(text):
+        sign, n = m[0][0], len(m[0])
+        if sign == "|":
+            if stack:
+                stack[-1][3].append(m.start())
+        elif sign in "{[":
+            stack.append([sign, m.start(), n if sign == "{" else 2, []])
+            if sign == "[":
+                stack[-1][1] = m.end() - 2
+        else:
+            at = m.start()
+            while n >= 2 and stack and stack[-1][0] == ("{" if sign == "}" else "["):
+                top = stack[-1]
+                k = 3 if sign == "}" and n >= 3 and top[2] >= 3 else 2
+                start = top[1] + top[2] - k
+                found.append(Node("[[" if sign == "]" else "{" * k, start, at + k, top[3]))
+                top[2], top[3] = top[2] - k, []
+                at, n = at + k, n - k
+                if top[2] < 2:
+                    stack.pop()
+    return sorted(found, key=lambda x: (x.start, -x.end))
+
+
+# only the ones that are not inside another one
+def outer(found):
+    end, top = -1, []
+    for x in found:
+        if x.start >= end:
+            top.append(x)
+            end = x.end
+    return top
+
+
+def hide_all(text, spans):
+    text = list(text)
+    for start, end in spans:
+        text[start:end] = "\0" * (end - start)
+    return "".join(text)
+
+
+# html tags that are opened or closed but not both
+def loose_tags(text):
+    opened, loose = [], []
+    for m in html.finditer(text):
+        name = m[2].lower()
+        if name not in paired or m[3]:
+            continue
+        if not m[1]:
+            opened.append(m)
+        elif opened and opened[-1][2].lower() == name:
+            opened.pop()
+        else:
+            loose.append(m)
+    return loose + opened
+
+
+# '' and ''' that are not closed on their line
+def loose_quotes(text):
+    for line in text.split("\n"):
+        i = b = 0
+        for m in re.finditer("'{2,}", line):
+            n = len(m[0])
+            i, b = i + (n == 2 or n >= 5), b + (n != 2)
+        if i % 2 or b % 2:
+            return True
+    return False
+
+
+def has_words(text):
+    return bool(re.search(r"[^\W\d_]", text))
