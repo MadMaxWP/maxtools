@@ -19,7 +19,7 @@ sites = {
     "wikifunctions": "https://www.wikifunctions.org", "wikisource": "https://wikisource.org", "betawikiversity": "https://beta.wikiversity.org",
     "test": "https://test.wikipedia.org",
 }
-most = 300_000
+most = 500_000
 spaces = {}
 
 
@@ -56,11 +56,11 @@ def place(name, site):
 
 
 def load(site, name):
-    more = {"meta": "siteinfo", "siprop": "namespaces|namespacealiases"} if time.time() - spaces.get(site, {}).get("at", 0) > 86400 else {}
+    more = {"meta": "siteinfo", "siprop": "namespaces|namespacealiases|usergroups"} if time.time() - spaces.get(site, {}).get("at", 0) > 86400 else {}
     query = wiki.api(site, prop="revisions", rvprop="ids|content|contentmodel", rvslots="main", titles=name,
                      list="logevents", letype="pagetranslation", letitle=name, lelimit=50, **more)["query"]
     if more:
-        spaces[site] = {"at": time.time(), "names": read_spaces(query)}
+        spaces[site] = {"at": time.time(), "names": read_spaces(query), "vocabulary": read_vocabulary(query)}
     found = query["pages"][0]
     if "invalid" in found:
         raise Problem("This is not a page name.")
@@ -105,10 +105,16 @@ def read_spaces(query):
     return names | {s["alias"].lower(): s["id"] for s in query.get("namespacealiases", [])}
 
 
+def read_vocabulary(query):
+    groups = query.get("usergroups", [])
+    return {right for g in groups for right in g.get("rights", [])}, {g["name"] for g in groups}
+
+
 def check(text, name, site, old, found=None):
     if len(text) > most:
         raise Problem("This page is too long to check here.")
-    about_page = {"title": name, "site": site, "spaces": spaces.get(site, {}).get("names"), "old": old}
+    info = spaces.get(site, {})
+    about_page = {"title": name, "site": site, "spaces": info.get("names"), "old": old, "vocabulary": info.get("vocabulary", ((), ()))}
     checker = page.Checker(text, **about_page)
     issues = checker.run()
     notes = []
@@ -117,8 +123,12 @@ def check(text, name, site, old, found=None):
         notes.append("This page is a redirect.")
     if name and not tagged and re.search(r"/[a-z]{2,3}(-[a-z-]+)?$", name):
         notes.append(f"This looks like a translation. To check the source open {name.rpartition('/')[0]}.")
-    if "{{{" in text or re.search(r"<(?:includeonly|onlyinclude)\b", text):
-        notes.append("This is a template. Look at the fixed text with extra care, and test it before you mark it.")
+    if checker.doc:
+        notes.append(f"{checker.doc}. Keep identifiers such as user rights, group names and API values unchanged. Check the surrounding instructions and labels for translation.")
+    elif checker.space(name) == 10 or "{{{" in checker.plain or re.search(r"<(?:includeonly|onlyinclude)\b", checker.plain):
+        notes.append("This page uses template syntax. Preview the suggested changes and test transclusion before marking it.")
+    if checker.records:
+        notes.append("The outside-text check skips lines identified as signed replies or contest entries.")
     # keep changes that need a fresh translation opt-in
     if not tagged:
         safe = prepare.run(text, **about_page)
