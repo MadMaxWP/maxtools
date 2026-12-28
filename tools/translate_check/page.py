@@ -5,7 +5,7 @@ from copy import copy
 from itertools import accumulate
 from difflib import SequenceMatcher
 
-from tools.translate_check import parser, scan
+from tools.translate_check import documentation, parser, scan
 from tools.translate_check.rules import rules
 
 order = {"save": 0, "mark": 1, "bad": 2, "tip": 3}
@@ -38,9 +38,11 @@ class Issue:
 
 class Checker:
     # old is empty for unmarked pages and unset if the history is unknown
-    def __init__(self, text, title="", site="", spaces=None, old=None):
+    def __init__(self, text, title="", site="", spaces=None, old=None, vocabulary=((), ())):
         self.text, self.title, self.site, self.old = text, title, site, old
         self.spaces = {**basic, **(spaces or {})}
+        self.doc = documentation.kind(title, site, self.space(title))
+        self.vocabulary = vocabulary
         self.page = parser.Page(text)
         hidden = self.page.hidden
         self.hidden = hidden
@@ -51,7 +53,12 @@ class Checker:
         self.outside_view = scan.hide_all(self.plain, [(s.start, s.end) for s in self.sections])
         self.outside_nodes = scan.nodes(self.outside_view)
         self.generated = list(scan.generated_ranges(self.outside_view, self.outside_nodes))
-        protected = self.generated + [m.span() for m in scan.comment.finditer(hidden) if "<translate" in m[0]]
+        if self.doc:
+            self.generated.extend(documentation.examples(text))
+        self.records = list(documentation.records(text))
+        self.queries = [(n.start, n.end) for n in self.outside_nodes if n.kind == "{{" and
+                        documentation.query_template.fullmatch(self.outside_view[n.start + 2:n.parts()[0][1]].strip())]
+        protected = self.generated + self.records + self.queries + [m.span() for m in scan.comment.finditer(hidden) if "<translate" in m[0]]
         protected += [m.span() for m in parser.nowiki.finditer(text)]
         protected.sort()
         self.protected = [a for a, _ in protected]
@@ -371,6 +378,8 @@ class Checker:
             # sometimes only the template name is wrapped in a tvar
             if (name and not name.strip("\1")) or name.lower() == "tunit":
                 continue
+            if self.site == "https://www.wikidata.org" and re.fullmatch(r"\{\{\s*([QP])\s*\|\s*\1?\d+\s*\}\}", self.view[n.start:n.end], re.I):
+                continue
             if re.match(r"(?:gender|plural|grammar)\s*:", name, re.I) or name.startswith("#") or name.lower() == "tnt" or "<" in self.view[n.start:n.end]:
                 continue
             alone = not re.search(r"\w", words)
@@ -408,9 +417,9 @@ class Checker:
             for i, line in enumerate(lines):
                 if re.match(r"(={1,6})[^=].*\1[ \t\0]*$", line) and scan.has_words(line):
                     edits = []
-                    if i and lines[i - 1].strip(" \t"):
+                    if i and lines[i - 1].strip(" \t\0"):
                         edits.append((at, at, "\n"))
-                    if i < len(lines) - 1 and lines[i + 1].strip(" \t"):
+                    if i < len(lines) - 1 and lines[i + 1].strip(" \t\0"):
                         edits.append((at + len(line), at + len(line), "\n"))
                     if edits:
                         self.add("heading-text", at, at + len(line), edits, unit=u)
@@ -438,6 +447,15 @@ class Checker:
         return [(u.start, u.end, before + "\n".join(out) + "\n<translate>")]
 
     def balance(self, u, view):
+        # some templates put only the translation tags inside noinclude
+        s = u.section
+        if (len(s.units) == 1 and re.search(r"<noinclude>\s*(?:<languages\s*/>\s*)?$", self.text[max(0, s.start - 80):s.start], re.I)
+                and self.text[s.end:s.end + 12].lower() == "</noinclude>"):
+            wrapper = re.fullmatch(r"[\0\s]*</noinclude>(.*)<noinclude>\s*", view, re.S | re.I)
+            if wrapper:
+                view = wrapper[1]
+        if self.doc and "<nowiki>" in u.raw:
+            view = re.sub(r"<code\b[^<>]*>[^<>]*</code>", lambda m: scan.blank(m) if "\0" in m[0] else m[0], view, flags=re.I)
         # ignore the closing brackets of [<nowiki/>[...]]
         if "[<" in view:
             view = scan.hide_all(view, [(end - 2, end) for _, end, _ in scan.example_links(view)])
@@ -484,6 +502,10 @@ class Checker:
     # return an empty string for links that already work
     def target(self, target):
         name = target.strip()
+        if self.site == "https://www.wikidata.org" and re.fullmatch(r"(?:Q\d+|(?:Property:)?P\d+|(?:Lexeme:)?L\d+(?:-[FS]\d+)?)", name, re.I):
+            return ""
+        if self.site == "https://www.wikifunctions.org" and re.fullmatch(r"Z\d+", name):
+            return ""
         if name.startswith(("#", ":")) or not name:
             return ""
         if name.startswith("/") or name.startswith("../"):
@@ -554,7 +576,7 @@ class Checker:
             if self.in_code(m.start(2)):
                 continue
             section = self.section(m.start(2))
-            u = section.units[0] if section and len(section.units) == 1 else None
+            u = section.units[0] if section and len(section.units) == 1 and section.end == m.end(3) + len("</translate>") else None
             if u:
                 new = f"{m[1]} {u.text.strip()} {m[1]}" + (f" <!--T:{u.id}-->" if u.id else "")
                 self.add("heading-out", *m.span(), [(m.start(), m.end(), f"{section.open}\n{new}\n</translate>")], unit=u)
@@ -591,7 +613,7 @@ class Checker:
         self.outside(view, found)
 
     def outside(self, view, found):
-        hidden = self.generated.copy()
+        hidden = self.generated + self.records
         # check the caption and alt text even in examples
         for _, _, parts in self.examples:
             a, b = parts[0]
@@ -613,6 +635,15 @@ class Checker:
             first = parts[0]
             name = view[first[0]:first[1]]
             space = self.space(name)
+            if self.site == "https://www.mediawiki.org" and re.match(r"\s*\{\{\s*lm\s*\|", name, re.I):
+                hidden.append(first)
+                for a, b in parts[1:]:
+                    alt = re.match(r"\s*alt\s*=", view[a:b], re.I)
+                    if alt:
+                        hidden.append((a, a + alt.end()))
+                    elif scan.file_setting(view[a:b]):
+                        hidden.append((a, b))
+                continue
             target = name.strip().lstrip(":").replace("_", " ")
             user = re.fullmatch(r"(?:(?:[a-z-]+):)?(?:user(?: talk)?:|special:contributions/)([^|]+)", target, re.I)
             if len(parts) == 2:
@@ -621,6 +652,13 @@ class Checker:
                     hidden.append((n.start, n.end))
                     continue
                 if space is None and label == target.partition(":")[2]:
+                    hidden.append((n.start, n.end))
+                    continue
+                if label == re.sub(r"(^|:)Special:MyLanguage/", r"\1", target, flags=re.I) and "special:mylanguage/" in target.lower():
+                    hidden.append((n.start, n.end))
+                    continue
+                api = re.search(r"(?:^|:)Special:ApiHelp/(?:query\+)?(.*)$", target, re.I)
+                if api and label == api[1]:
                     hidden.append((n.start, n.end))
                     continue
             embedded = space in (6, 14) and not name.lstrip().startswith(":")
@@ -632,7 +670,7 @@ class Checker:
         view = scan.hide_all(view, hidden)
         view = scan.hide_example_tags(view)
         view = re.sub(r"^\s*#\w+(?=\s*:?\s*\0)", scan.blank, view, flags=re.M) if self.redirect else view
-        for start, end in scan.outside_lines(self.text, view):
+        for start, end in scan.outside_lines(self.text, view, self.doc, self.vocabulary):
             self.add("outside", start, end)
 
     def files(self):
@@ -688,11 +726,13 @@ class Checker:
                 continue
             parts = n.parts()
             name = view[parts[0][0]:parts[0][1]].strip()
-            if name.lower() == "tnt":
+            if name.lower() == "tnt" and not re.match(r"\s*Translations:", view[parts[1][0]:parts[1][1]] if len(parts) > 1 else "", re.I):
                 self.add("tnt", n.start, n.end)
             first = bisect_right(self.starts, n.start)
             last = bisect_left(self.starts, n.end)
             if first == last or len(parts) == 1:
+                continue
+            if documentation.query_template.fullmatch(name):
                 continue
             if name.startswith("#") or re.match(r"(?:safesubst:|subst:)?\s*#", name) or ":" in name and self.space(name) not in (0, 2, 4, 10, 12) or not name:
                 continue
@@ -723,7 +763,8 @@ class Checker:
     def lists(self):
         if self.page.errors:
             return
-        for m in re.finditer(r"^(?:<translate(?: nowrap)?>)?([*#])[^\n]*(\n(?:[ \t]*\n)+)(?=(?:<translate(?: nowrap)?>)?\1)", self.plain, re.M):
+        view = scan.hide_all(self.plain, self.queries + self.records + self.generated)
+        for m in re.finditer(r"^(?:<translate(?: nowrap)?>)?([*#])[^\n]*(\n(?:[ \t]*\n)+)(?=(?:<translate(?: nowrap)?>)?\1)", view, re.M):
             a, b = m.span(2)
             first, second = self.section(a), self.section(b)
             edits = [(a, b, "\n")]
