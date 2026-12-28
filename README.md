@@ -46,4 +46,4 @@ Only the username and last login are saved, for a week, in a private database.
 
 ## License
 
-MIT
+MIT, except `tools/translate_check/parser.py`, which is ported from the Translate extension and is GPL-2.0-or-later.
