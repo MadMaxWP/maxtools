@@ -1,8 +1,13 @@
 """Run with PYTHONPATH=. python tests/check_translate_export.py meta_pages.zip"""
 
 import argparse
+import csv
+import io
+import json
 import re
 from collections import Counter
+from pathlib import Path
+from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 from tools.translate_check import page, parser, tool
@@ -11,6 +16,10 @@ from tools.translate_check import page, parser, tool
 def pages(path):
     seen = set()
     with ZipFile(path) as archive:
+        index = {}
+        if "index.csv" in archive.namelist():
+            for row in csv.DictReader(io.StringIO(archive.read("index.csv").decode("utf-8-sig"))):
+                index[row["file"], row["title"]] = row
         for name in sorted(archive.namelist()):
             if not name.endswith(".txt"):
                 continue
@@ -20,15 +29,25 @@ def pages(path):
                 if not sep or not head.startswith("Title: "):
                     raise ValueError(f"unexpected page header in {name}")
                 title = head[7:]
-                if not title or title in seen:
+                site, wiki, marked = tool.sites["meta"], "metawiki", False
+                if index:
+                    row = index[name, title]
+                    site = "https://" + urlsplit(row["permalink"]).netloc
+                    wiki = row["wiki"]
+                    if site not in tool.sites.values() or not re.fullmatch(r"[a-z0-9_-]+", wiki):
+                        raise ValueError(f"unexpected wiki in {name}")
+                    marked = row["status"] == "marked" and row["marked_revision"] == row["exported_revision"]
+                if not title or (site, title) in seen:
                     raise ValueError(f"empty or duplicate title in {name}: {title}")
-                seen.add(title)
-                yield title, text
+                seen.add((site, title))
+                yield site, wiki, title, text, marked
+    if index and len(seen) != len(index):
+        raise ValueError("page count differs from index.csv")
     if not seen:
         raise ValueError("no pages found")
 
 
-def verify(title, source, site, result):
+def verify(title, source, site, result, old=None):
     before = parser.Page(source)
 
     def markers(parsed, mode):
@@ -45,7 +64,9 @@ def verify(title, source, site, result):
         if markers(before, mode) - markers(after, mode):
             problems.append("marked unit changed or disappeared")
         if text != source:
-            again, _ = page.fix(text, everything=mode == "all", title=title, site=site, spaces=tool.spaces[site]["names"])
+            info = tool.spaces[site]
+            again, _ = page.fix(text, everything=mode == "all", title=title, site=site, old=old,
+                                spaces=info["names"], vocabulary=info.get("vocabulary", ((), ())))
             if again != text:
                 problems.append("second pass changed the result")
         if problems:
@@ -62,15 +83,26 @@ def meta_spaces():
 
 
 def main():
-    args = argparse.ArgumentParser(description="Check a Meta export offline.")
+    args = argparse.ArgumentParser(description="Check a Meta or multi-wiki export offline.")
     args.add_argument("zip")
-    path = args.parse_args().zip
-    site = tool.sites["meta"]
-    tool.spaces[site] = {"names": meta_spaces()}
+    args.add_argument("--siteinfo", type=Path, help="directory of optional siteinfo responses, e.g. mediawikiwiki.json")
+    options = args.parse_args()
     counts = Counter()
-    for title, source in pages(path):
-        result = tool.check(source, title, site, None)
-        counts["units"] += verify(title, source, site, result)
+    for site, wiki, title, source, marked in pages(options.zip):
+        if site not in tool.spaces:
+            if options.siteinfo:
+                query = json.loads((options.siteinfo / (wiki + ".json")).read_text(encoding="utf-8"))["query"]
+                tool.spaces[site] = {"names": tool.read_spaces(query), "vocabulary": tool.read_vocabulary(query)}
+            else:
+                tool.spaces[site] = {"names": meta_spaces() if site == tool.sites["meta"] else {}}
+        old = None
+        if marked:
+            parsed = parser.Page(source)
+            ids = [u.id for u in parsed.units if u.id]
+            if ids and not parsed.errors and len(ids) == len(set(ids)):
+                old = {u.id: u for u in parsed.units if u.id}
+        result = tool.check(source, title, site, old)
+        counts["units"] += verify(title, source, site, result, old)
         counts["pages"] += 1
         counts["findings"] += sum(len(r["places"]) + r.get("more", 0) for r in result["issues"])
         counts["default edits"] += result["fixed"]["text"] != source
