@@ -12,7 +12,6 @@ title = "Translation checker"
 about = "Find and fix mistakes in pages and translations of the Translate extension."
 where = "Global"
 
-# wikis with the extension
 sites = {
     "meta": "https://meta.wikimedia.org", "mediawiki": "https://www.mediawiki.org", "commons": "https://commons.wikimedia.org",
     "wikidata": "https://www.wikidata.org", "wikimania": "https://wikimania.wikimedia.org", "outreach": "https://outreach.wikimedia.org",
@@ -39,7 +38,6 @@ def run(args):
     return check(found["text"], found["title"], site, found["old"], found)
 
 
-# a name or a link
 def place(name, site):
     name = name.strip()
     if name.startswith(("http://", "https://", "//")):
@@ -57,7 +55,6 @@ def place(name, site):
     return site, name
 
 
-# the page, and the units that translators see now
 def load(site, name):
     more = {"meta": "siteinfo", "siprop": "namespaces|namespacealiases"} if time.time() - spaces.get(site, {}).get("at", 0) > 86400 else {}
     query = wiki.api(site, prop="revisions", rvprop="ids|content|contentmodel", rvslots="main", titles=name,
@@ -80,10 +77,10 @@ def load(site, name):
         at = last["timestamp"]
         old = {u.id: u for u in parser.Page(marked_text(site, last, rev["revid"], text)).units if u.id} or None
     elif last:
-        # not marked any more, but its translations are still there
+        # unmarking leaves the translations in place
         old = None
     elif parser.marker.search(text):
-        # moved pages have the log under the old name
+        # the log stays under the old title after a move
         old = None if wiki.api(site, list="allpages", apnamespace=1198, apprefix=found["title"] + "/", aplimit=1)["query"].get("allpages") else {}
     return {"title": found["title"], "text": text, "old": old, "marked": at, "current": bool(last) and last.get("params", {}).get("revision") == rev["revid"]}
 
@@ -119,7 +116,7 @@ def check(text, name, site, old, found=None):
         notes.append(f"This looks like a translation. To check the source open {name.rpartition('/')[0]}.")
     if "{{{" in text or re.search(r"<(?:includeonly|onlyinclude)\b", text):
         notes.append("This is a template. Look at the fixed text with extra care, and test it before you mark it.")
-    # with and without the changes that make translators work again
+    # keep changes that need a fresh translation opt-in
     if not tagged:
         safe = prepare.run(text, **about_page)
         whole = safe
@@ -136,7 +133,6 @@ def check(text, name, site, old, found=None):
     }
 
 
-# one row for each rule with all its places
 def together(text, issues, name):
     starts = [0] + [m.end() for m in re.finditer("\n", text)]
     rows = {}
@@ -156,7 +152,6 @@ def result(text, new, left, name):
     return {"text": new, "changes": changes(text, new), "left": together(new, left, name)}
 
 
-# lines before and after
 def changes(old, new):
     a, b = old.split("\n"), new.split("\n")
     out = []

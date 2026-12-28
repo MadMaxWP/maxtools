@@ -20,7 +20,6 @@ const states = {
 const unitStates = { new: ['success', 'New'], changed: ['warning', 'Changed'], variables: ['info', 'Only a variable changed'], same: ['default', 'Same'], gone: ['danger', 'Removed'], '': ['default', 'Marked'] };
 const pieces = text => text.split('`');
 
-// one mistake with its places
 const Mistake = {
   props: { row: Object, open: { type: Number, default: 5 } },
   setup: () => ({ levels, plural, num }),
@@ -45,7 +44,7 @@ export default {
       if (name !== 'guide') tool.form.kind = name;
     });
     watch(() => tool.data, d => { everything.value = false; if (d && d.state) { tab.value = d.tagged ? 'issues' : 'fixed'; changes.value = d.compared; } });
-    // without tags the mistakes are the ones of the new text
+    // show leftover issues once the page has tags
     const issues = computed(() => (tool.data.tagged ? tool.data.issues : tool.data.fixed.left));
     const count = computed(() => issues.value.reduce((n, r) => n + r.places.length + (r.more || 0), 0));
     const fixed = computed(() => (everything.value && tool.data.all) || tool.data.fixed);

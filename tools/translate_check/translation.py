@@ -3,7 +3,6 @@ import unicodedata
 
 from tools.translate_check import parser, scan
 
-# level, title, what to do
 rules = {
     "missing": ("bad", "Variable is missing", "Add {} where it belongs. The wiki puts a link, a name or a number there."),
     "changed": ("bad", "Variable was changed", "Write {} exactly like in the source, with the same letters and digits and without a space."),
@@ -25,7 +24,6 @@ def digits(text):
     return "".join(str(unicodedata.digit(c)) if unicodedata.digit(c, None) is not None else unicodedata.normalize("NFKC", c) for c in text)
 
 
-# names: variables of the unit if they are known
 def check(source, text, names=None):
     found = []
 
@@ -33,7 +31,7 @@ def check(source, text, names=None):
         found.append((key, word))
 
     known = {"$" + n for n in names} if names is not None else set(name.findall(source))
-    # the longest first, so that $1 is not found in $10
+    # match $10 before $1
     signs = {k: f"\1{i}\2" for i, k in enumerate(sorted(known))}
     a, b = parser.swap(source, signs), parser.swap(text, signs)
     lost = [k for k in sorted(known) if signs[k] in a and signs[k] not in b]

@@ -46,4 +46,6 @@ Only the username and last login are saved, for a week, in a private database.
 
 ## License
 
-MIT, except `tools/translate_check/parser.py`, which is ported from the Translate extension and is GPL-2.0-or-later.
+Maxtools is licensed under the MIT License, except for `tools/translate_check/parser.py`.
+
+The parser is a port of `TranslatablePageParser` and `TranslationUnit` from the [Translate extension](https://www.mediawiki.org/wiki/Extension:Translate) by Niklas Laxström, licensed under GPL-2.0-or-later. It tracks source positions and reports multiple errors in one pass.

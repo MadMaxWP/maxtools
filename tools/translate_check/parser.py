@@ -1,7 +1,6 @@
 import re
 
-# ported from TranslatablePageParser and TranslationUnit of the Translate extension, but with positions and with every error
-# https://www.mediawiki.org/wiki/Extension:Translate by Niklas Laxström, GPL-2.0-or-later
+# see the readme for the original parser and its license
 tag = re.compile(r"<translate(?: nowrap)?>")
 pair = re.compile(r"(<translate(?: nowrap)?>)(.*?)</translate>", re.S)
 nowiki = re.compile(r"<nowiki>.*?</nowiki>", re.S)
@@ -39,11 +38,10 @@ class Unit:
                 self.error = "marker-place"
             elif not self.text.strip(" \n\r\t\v\0"):
                 self.error = "marker-alone"
-        # -1 is what the wiki gives to a new unit
+        # the wiki gives new units a temporary id of -1
         if self.id == "-1":
             self.id = ""
 
-    # what translators see
     def shown(self):
         return swap(self.text, {self.text[v.start:v.end]: "$" + v.name for v in tvars(self.text)})
 
@@ -87,7 +85,7 @@ class Page:
         self.errors += [("close", *m.span()) for m in re.finditer("</translate>", rest)]
 
 
-# replaces the longest names first and never looks at what it already replaced, like strtr in php
+# match the longest key first and never scan replacements again
 def swap(text, names):
     names = {k: v for k, v in names.items() if k}
     if not names:
@@ -95,7 +93,7 @@ def swap(text, names):
     return re.sub("|".join(re.escape(k) for k in sorted(names, key=len, reverse=True)), lambda m: names[m[0]], text)
 
 
-# the extension only skips <nowiki>
+# only nowiki hides translate tags from the parser
 def hide(text):
     while m := nowiki.search(text):
         text = text.replace(m[0], "\0" * len(m[0]))
@@ -117,7 +115,6 @@ def tvars(text):
     return found + [Tvar(m, (m[1] or "") + (m[2] or "") + (m[3] or ""), 4, False) for m in new_tvar.finditer(text)]
 
 
-# the unit like the wiki writes it, with its marker
 def marked(unit, id_):
     if unit.is_heading():
         return f"{unit.text} <!--T:{id_}-->"

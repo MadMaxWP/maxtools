@@ -2,8 +2,6 @@ import re
 
 from tools.translate_check import page, parser, scan
 
-# puts <translate> around the text of a page that has none, the checks then do links, files and categories
-
 
 def run(text, **about):
     checker = page.Checker(text, **about)
@@ -12,20 +10,22 @@ def run(text, **about):
     solid = [(n.start, n.end) for n in scan.outer(found)]
     hidden = [m.span() for m in scan.comment.finditer(checker.hidden)] + [m.span() for m in scan.code.finditer(checker.hidden)]
     hidden += [m.span() for m in parser.nowiki.finditer(text)]
-    # a template or a file with many lines is one line here
+    # keep multiline templates and files together
     lines = list(plain)
     for a, b in solid + hidden:
         for i in range(a, b):
             if lines[i] == "\n":
                 lines[i] = "\0"
     lines = "".join(lines).split("\n")
-    # only what is text
     view = scan.hide_all(plain, [(n.start, n.end) for n in found if n.kind != "[[" or checker.space(plain[n.start + 2:n.end - 2]) in (6, 14) and not plain[n.start + 2:].lstrip().startswith(":")])
+    view = scan.hide_example_tags(view)
+    if checker.examples:
+        view = scan.hide_all(view, [(a, b) for a, b, _ in checker.examples])
     view = page.magic.sub(scan.blank, re.sub(r"<[^<>]*>|(?:https?:)?//[^\s\]]+", scan.blank, view))
     keep = whole(lines, view)
     out, block, at, depth = [], [], 0, 0
 
-    # empty lines go after the tag
+    # leave blank lines outside the tags
     def trim():
         n = len(block)
         while block and not block[-1].strip():
@@ -84,7 +84,7 @@ def run(text, **about):
     return page.fix(tagged, everything=True, **about)
 
 
-# lines without words that belong to the text around them: items of a list, or signs in a paragraph
+# keep punctuation and list markers with their text
 def whole(lines, view):
     found, at, run = set(), 0, []
 
@@ -112,7 +112,7 @@ def loose(line):
     return bool(scan.loose_tags(line))
 
 
-# length of the html at both ends that belongs to other lines
+# leave tags spanning multiple lines outside the unit
 def edges(line):
     if not loose(line):
         return 0, 0
@@ -126,7 +126,6 @@ def edges(line):
     return before, after
 
 
-# | a || b, ! a !! b and |+ a
 def cells(real, line, words):
     nodes = scan.hide_all(line, [(n.start, n.end) for n in scan.outer(scan.nodes(line))])
     lead = re.match(r"[ \t]*(?:\|\+|[|!])", line).end()

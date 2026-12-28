@@ -76,6 +76,80 @@ A [[<tvar name=1>Special:MyLanguage/Help:Contents</tvar>|page]] in [[w:Finland|F
         for text in ("[[User:A|a]]", "[[#Top|top]]", "[[phab:T1]] x", "[[:en:A|b]]", "[[Talk:A|b]]", "[https://de.wikipedia.org x]", "<code>a</code> $5"):
             self.assertEqual(keys(body(text)), [], text)
 
+    def test_displayed_tags(self):
+        examples = """ <trans<nowiki/>late>
+ {{Tunit|42|A heading}}
+ </trans<nowiki/>late>
+ <<nowiki />translate nowrap>
+ [<nowiki/>[File:{{Tunit|64|View}}.jpg|thumb|left|alt={{Tunit|65|A hill}}|{{Tunit|66|Caption}}]]
+ </<nowiki/>translate>
+ &lt;tvar name="icon">[<nowiki/>[File:Icon.png|alt=🙂]]&lt;/tvar&gt;"""
+        text = body("Introduction") + "\n" + examples
+        self.assertEqual(keys(text, site=meta), [])
+        self.assertEqual(fixed(text), text)
+        self.assertEqual(prepare.run("Introduction\n" + examples), (text, []))
+        self.assertEqual(keys(body("See [<nowiki/>[Help:Links|the help page]] here.")), [])
+        self.assertIn("split", keys(body("See [<nowiki/>[Help:Links|example]] and [[Broken")))
+
+    def test_displayed_file_and_live_file(self):
+        example = '[<nowiki/>[File:<translate><!--T:64--> View</translate>.jpg|thumb|left|alt=<translate><!--T:65--> A hill</translate>]]'
+        real = '[[File:X.png|alt=<translate>Real</translate>]]'
+        for wrapper in ("{}", "[<nowiki/>[Help:Links|{} ]]"):
+            text = "<languages />\n" + example + " " + wrapper.format(real)
+            self.assertEqual(keys(text, site=meta), ["nowrap"])
+            self.assertEqual(fixed(text), text.replace("<translate>Real", "<translate nowrap>Real"))
+            self.assertEqual([u.id for u in parser.Page(text).units], ["64", "65", ""])
+
+    def test_untranslated_example_words(self):
+        example = "[<nowiki />[Image:{{Tunit|70|Example}}.png|thumb|alt={{Tunit|118|A screenshot}}|{{Tunit|71|Caption}}]]"
+        for words in ("alt=Still English", "alt={{Tunit|118|A screenshot}}|An untranslated caption"):
+            text = body("Page") + "\n" + example + "\n" + example.replace("alt={{Tunit|118|A screenshot}}", words)
+            issues = page.Checker(text).run()
+            self.assertEqual([(i.key, text.count("\n", 0, i.start) + 1) for i in issues], [("outside", 6)])
+            self.assertEqual(fixed(text), text)
+        self.assertEqual(keys(body("Page") + "\n" + example + " Outside prose"), ["outside"])
+
+    def test_variable_in_a_link_example(self):
+        target = """<tvar name="'''HelpLink'''">Special:MyLanguage/Help:Links</tvar>"""
+        text = '<languages />\n [<nowiki/>[' + target + '|<translate><!--T:94--> Help</translate>]]'
+        issues = page.Checker(text).run()
+        self.assertEqual([(i.key, text[i.start:i.end]) for i in issues], [("tvar-example", target)])
+        self.assertEqual(fixed(text), text)
+        escaped = target.replace("<tvar", "<tv<nowiki/>ar").replace("</tvar>", "&lt;/tvar>")
+        self.assertEqual(keys(text.replace(target, escaped)), [])
+        self.assertIn("tvar-out", keys(body("Page") + "\n" + target))
+
+    def test_variable_showing_another_variable(self):
+        for name in ("\"'''date'''\"", "'''1'''"):
+            example = '<tvar name="date"><tvar name=' + name + '><nowiki>{{dateT||9|24}}&lt;/tvar></nowiki></tvar>'
+            text = body("Meet on " + example + ".")
+            self.assertEqual(keys(text), [])
+            self.assertEqual(parser.Page(text).units[0].shown(), "Meet on $date.")
+            self.assertEqual(fixed(text), text)
+        for bad in ("<tvar name=1>Broken", "<tvar name=1>A<tvar name=2>B</tvar>",
+                    "<tvar name=1>A<tvar name=2>B</tvar> &lt;/tvar>"):
+            self.assertIn("tvar-open", keys(body(bad)))
+
+    def test_templates_with_variables(self):
+        text = body("Use {{<tvar name=1>tlx</tvar>|example}} or {{<tvar name=2>tlx|TNT|</tvar>|example}} and {{Tunit|5|Help}}.")
+        self.assertEqual(keys(text), [])
+        self.assertEqual(fixed(text), text)
+        partial = body("See {{tlx|<tvar name=1>Example</tvar>}}.")
+        self.assertEqual(keys(partial), ["template"])
+        self.assertEqual(fixed(partial), partial)
+        self.assertEqual(fixed(body("See {{Example}}.")), body("See <tvar name=1>{{Example}}</tvar>."))
+
+    def test_code_examples(self):
+        for example in ("|=<translate><!--T:29--> <full template code></translate>", "<translate>* Text</translate>",
+                        "== <translate>Heading</translate> =="):
+            text = "<languages />\n<pre>\n" + example + "\n</pre>"
+            self.assertEqual([(i.key, i.level) for i in page.Checker(text).run()], [("nowrap-pre", "tip")])
+            self.assertEqual(fixed(text), text)
+        code = '<languages />\n<syntaxhighlight lang="php">// <translate>Note</translate></syntaxhighlight>'
+        self.assertEqual(keys(code), ["nowrap"])
+        self.assertEqual(fixed(code), code.replace("<translate>", "<translate nowrap>"))
+        self.assertIn("open", keys("<pre><translate>Oops</pre>"))
+
     def test_translations_are_safe(self):
         text = body("<!--T:1-->\nSee [[Help:A|a]] and <tvar|x>b</>")
         self.assertEqual(fixed(text, False), body("<!--T:1-->\nSee [[Help:A|a]] and <tvar name=x>b</tvar>"))

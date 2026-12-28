@@ -1,4 +1,3 @@
-// `code` between backticks
 export const guide = [
   { title: 'The short version', list: [
     'Finish the text first. Every later change is work for the translators of every language.',

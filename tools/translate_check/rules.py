@@ -1,5 +1,4 @@
-# level, title, what to do, example. {} is filled in by the check
-# save: the wiki refuses the edit, mark: it can't be marked, bad: something will be wrong, tip: easier for translators
+# level, title, advice, example
 rules = {
     "open": ("save", "A <translate> is never closed", "Add </translate> where the text ends.", ""),
     "close": ("save", "A </translate> without a start", "Add <translate> where the text starts, or remove this one.", ""),
@@ -22,6 +21,7 @@ rules = {
     "tvar-form": ("bad", "<tvar> without a name", "Give it a number or a short name.", "<tvar name=1>extension.json</tvar>"),
     "tvar-end": ("bad", "</tvar> without a start", "Remove it, or add the start.", ""),
     "tvar-out": ("bad", "<tvar> outside of <translate>", "It only works inside <translate>. Outside readers see the tag itself.", ""),
+    "tvar-example": ("bad", "Unescaped <tvar> in a link example", "The closing tag can disappear on translated pages. Escape both tags so readers see the whole example.", "[<nowiki/>[&lt;tvar name=1>Special:MyLanguage/Help:Links&lt;/tvar>|<translate>Help</translate>]]"),
     "tvar-same": ("bad", "Two variables with the same name", "The name is the same but the content is not. The wiki uses the last one for both.", ""),
     "tvar-dollar": ("bad", "Text that looks like a variable", "The wiki replaces {} with the content of the variable, even in an amount of money. Use another name, or write the sign as &#36;.", ""),
     "tvar-label": ("bad", "Link text inside <tvar>", "Translators can't see it. Only the target goes in <tvar>.", "[[<tvar name=1>Special:MyLanguage/New project process</tvar>|new project]]"),
@@ -40,6 +40,7 @@ rules = {
     "languages": ("tip", "No <languages /> on the page", "Readers can't see that there are translations. Add it at the top.", "<languages />"),
     "category": ("tip", "Category without {{#translation:}}", "With it every language gets its own category.", "[[Category:Cars{{#translation:}}]]"),
     "outside": ("tip", "Text outside of <translate>", "Nobody can translate it. Leave it only if it is the same in every language.", ""),
+    "nowrap-pre": ("tip", "Check the formatting inside <pre>", "Use <translate nowrap> if the example needs plain text. Check how it looks with an untranslated unit.", ""),
     "caption": ("tip", "Caption that can't be translated", "Put <translate> around the caption.", "[[File:Ball.png|thumb|<translate>A ball</translate>]]"),
     "file-in": ("tip", "Whole file inside <translate>", "This is right if the picture has text in it. If not, only the caption goes in <translate>, and the alt text in <translate nowrap>.", "[[File:Ball.png|thumb|alt=<translate nowrap>A red ball</translate>|<translate>The first ball</translate>]]"),
     "side": ("tip", "Left or right in a file", "Languages like Arabic need the other side. Use {{dirstart}} for left and {{dirend}} for right. A thumbnail is on the right by itself, so right can be removed.", ""),

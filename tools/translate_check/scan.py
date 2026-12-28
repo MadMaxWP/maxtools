@@ -5,12 +5,13 @@ code = re.compile(rf"<({codes})(?=[\s>])[^<>]*(?<!/)>.*?</\1\s*>", re.S | re.I)
 comment = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 runs = re.compile(r"\{{2,}|\}{2,}|\[\[+|\]\]+|\|")
 html = re.compile(r"<(/?)([a-z][a-z0-9]*)\b[^<>]*?(/?)>", re.I)
+shown_tvar = re.compile(r"<tvar\s+name\s*=[^<>]*>(?:<nowiki>)?[^<>]*&lt;/tvar\s*(?:>|&gt;)(?:</nowiki>)?", re.I)
 paired = {
     "abbr", "b", "bdi", "bdo", "big", "blockquote", "center", "cite", "code", "del", "div", "em", "font", "gallery", "i", "includeonly",
     "ins", "kbd", "noinclude", "onlyinclude", "poem", "ref", "s", "samp", "section", "small", "span", "strike", "strong", "sub", "sup",
     "table", "tt", "u", "ul", "ol", "dl", "var",
 }
-# options of [[File:]], the rest is the caption
+# the last unrecognized file option is the caption
 file_option = re.compile(r"\s*(?:\d*x?\d+\s*px|thumb|thumbnail|frame|framed|frameless|border|left|right|center|centre|none|baseline|middle|sub|super|top|text-top|bottom|text-bottom|upright)\s*$|\s*(?:thumb|thumbnail|upright|alt|link|lang|page|class|start|end|thumbtime|muted|loop)\s*=.*|\s*\{\{[^{}]*\}\}\s*$", re.S | re.I)
 
 
@@ -18,7 +19,7 @@ def blank(m):
     return "\0" * len(m[0])
 
 
-# hides what is not wikitext and keeps every position
+# mask text without shifting offsets
 def mask(text, hidden):
     return code.sub(blank, comment.sub(blank, hidden))
 
@@ -27,14 +28,12 @@ class Node:
     def __init__(self, kind, start, end, pipes):
         self.kind, self.start, self.end, self.pipes = kind, start, end, pipes
 
-    # what is between the pipes, as positions
     def parts(self):
         size = 3 if self.kind == "{{{" else 2
         cuts = [self.start + size - 1, *self.pipes, self.end - size]
         return [(a + 1, b) for a, b in zip(cuts, cuts[1:])]
 
 
-# templates, parameters and links, matched like the preprocessor of mediawiki
 def nodes(text):
     stack, found = [], []
     for m in runs.finditer(text):
@@ -60,7 +59,6 @@ def nodes(text):
     return sorted(found, key=lambda x: (x.start, -x.end))
 
 
-# only the ones that are not inside another one
 def outer(found):
     end, top = -1, []
     for x in found:
@@ -70,6 +68,28 @@ def outer(found):
     return top
 
 
+# pad the escaped brackets to keep pipe positions intact
+def example_links(text):
+    if "[<" not in text:
+        return []
+    starts = {}
+
+    def opening(m):
+        starts[m.end() - 2] = m.start()
+        return "\0" * (len(m[0]) - 2) + "[["
+
+    view = re.sub(r"\[<nowiki\s*/>\[", opening, text, flags=re.I)
+    if not starts:
+        return []
+    return [(starts[n.start], n.end, n.parts()) for n in nodes(view) if n.start in starts]
+
+
+# a nowiki tag can split the tag name itself
+def hide_example_tags(text):
+    text = re.sub(r"<nowiki\s*/>", blank, text, flags=re.I)
+    return re.sub(r"&lt;/?(?:translate|tvar)\b[^<>&\n]*(?:&gt;|>)", blank, text, flags=re.I)
+
+
 def hide_all(text, spans):
     text = list(text)
     for start, end in spans:
@@ -77,7 +97,6 @@ def hide_all(text, spans):
     return "".join(text)
 
 
-# html tags that are opened or closed but not both
 def loose_tags(text):
     opened, loose = [], []
     for m in html.finditer(text):
@@ -93,7 +112,6 @@ def loose_tags(text):
     return loose + opened
 
 
-# '' and ''' that are not closed on their line
 def loose_quotes(text):
     for line in text.split("\n"):
         i = b = 0
