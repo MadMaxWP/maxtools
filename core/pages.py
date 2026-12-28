@@ -102,11 +102,11 @@ def tool_page(section, name):
     return show(tool.title, url + "page.js", data, where(tool))
 
 
-@bp.route(f"/<any({names}):section>/<name>/page.js")
-def tool_script(section, name):
+@bp.route(f"/<any({names}):section>/<name>/<file>.js")
+def tool_script(section, name, file):
     if f"/{section}/{name}/" not in tools:
         abort(404)
-    return send_from_directory(root / section / name.replace("-", "_"), "page.js", etag=files, last_modified=0)
+    return send_from_directory(root / section / name.replace("-", "_"), file + ".js", etag=files, last_modified=0)
 
 
 @bp.route(f"/<any({names}):section>/<name>/run", methods=["GET", "POST"])
