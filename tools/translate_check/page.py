@@ -1,5 +1,8 @@
 import re
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
+from collections import Counter
+from copy import copy
+from itertools import accumulate
 from difflib import SequenceMatcher
 
 from tools.translate_check import parser, scan
@@ -17,7 +20,7 @@ others = {
     "m": "", "meta": "", "mw": "", "mediawikiwiki": "", "wmf": "", "foundation": "", "outreach": "", "wikimania": "", "species": "", "incubator": "",
     "c": "commons help", "commons": "commons help", "d": "wikidata help", "wikidata": "wikidata help",
 }
-plain_name = re.compile(r"[\w-]+\Z")
+plain_name = re.compile(r"[\w$-]+\Z")
 own_language = re.compile(r"https?://[a-z-]+\.(?:m\.)?(?:wikipedia|wiktionary|wikibooks|wikinews|wikiquote|wikisource|wikiversity|wikivoyage)\.org", re.I)
 magic = re.compile(r"__[A-Z]+__|\{\{\s*(?:DEFAULTSORT|DISPLAYTITLE)\s*:[^{}]*\}\}")
 no_text = re.compile(r"tlx?|tlp|tag|ping|u|user|user link|formatnum\s*:.*|int\s*:.*|fullurl\s*:.*|canonicalurl\s*:.*|lwp|ll|clear|dirstart|dirend", re.S | re.I)
@@ -39,13 +42,20 @@ class Checker:
         self.text, self.title, self.site, self.old = text, title, site, old
         self.spaces = {**basic, **(spaces or {})}
         self.page = parser.Page(text)
-        hidden = parser.hide(text)
+        hidden = self.page.hidden
         self.hidden = hidden
         self.plain = scan.mask(text, hidden)
         self.found = []
         self.sections = self.page.sections
         self.starts = [s.start for s in self.sections]
         self.outside_view = scan.hide_all(self.plain, [(s.start, s.end) for s in self.sections])
+        self.outside_nodes = scan.nodes(self.outside_view)
+        self.generated = list(scan.generated_ranges(self.outside_view, self.outside_nodes))
+        protected = self.generated + [m.span() for m in scan.comment.finditer(hidden) if "<translate" in m[0]]
+        protected += [m.span() for m in parser.nowiki.finditer(text)]
+        protected.sort()
+        self.protected = [a for a, _ in protected]
+        self.protected_ends = list(accumulate((b for _, b in protected), max))
         self.examples = scan.example_links(self.outside_view)
         self.names = {}
         self.tvars = [(v, u, u.start) for u in self.page.units for v in u.tvars]
@@ -55,10 +65,21 @@ class Checker:
             view[at + v.start:at + v.end] = "\1" * (v.end - v.start)
         self.view = "".join(view)
         self.nodes = scan.nodes(self.view)
+        self.node_starts = [n.start for n in self.nodes]
         self.redirect = bool(re.match(r"\s*#\w+[ \t]*:?[ \t]*\[\[", self.plain)) and "redirect" in self.plain[:30].lower()
 
     def add(self, key, start, end, *args, **more):
-        self.found.append(Issue(key, start, end, *args, **more))
+        issue = Issue(key, start, end, *args, **more)
+        if issue.edits and self.in_code(start) and key != "nowrap":
+            issue.edits = []
+        if issue.level == "tip" and any(a <= start < b for a, b in self.generated):
+            return
+        for lo, hi, _ in issue.edits:
+            j = bisect_left(self.protected, hi)
+            if j and lo < self.protected_ends[j - 1]:
+                issue.edits = []
+                break
+        self.found.append(issue)
 
     def section(self, at):
         i = bisect_right(self.starts, at) - 1
@@ -78,7 +99,8 @@ class Checker:
         self.lists()
         if self.old is not None and not self.page.errors:
             self.changes()
-        self.found.sort(key=lambda x: (order[x.level], list(rules).index(x.key), x.start))
+        rank = {name: i for i, name in enumerate(rules)}
+        self.found.sort(key=lambda x: (order[x.level], rank[x.key], x.start))
         return self.found
 
     def syntax(self):
@@ -107,8 +129,6 @@ class Checker:
                 # a blank line may have split the marker from its text
                 if after and not after[0].id and not after[0].error and self.old and id_ in self.old and self.old[id_].shown() == after[0].shown():
                     edits = [(end, end + len(gap), "\n")]
-                else:
-                    edits = [(start, end, "")]
             self.add(key, start, end, edits)
 
     def tags(self):
@@ -121,7 +141,8 @@ class Checker:
             else:
                 good = "</translate>" if m[1] else "<translate nowrap>" if "nowrap" in m[2].lower() else "<translate>"
                 # a stray slash often means a closing tag
-                edits = [(*m.span(), good)]
+                valid = not m[2].strip() or not m[1] and m[2].strip().lower() == "nowrap"
+                edits = [(*m.span(), good)] if valid else []
                 if m[2].strip() == "/" and not m[1]:
                     edits = [(*m.span(), "</translate>")] if opened > 0 else []
                 wrong.append(Issue("tag-form", *m.span(), edits))
@@ -134,7 +155,8 @@ class Checker:
             for i in wrong:
                 if worse([i]):
                     i.edits = []
-        self.found += wrong
+        for i in wrong:
+            self.add(i.key, i.start, i.end, i.edits)
         for m in scan.comment.finditer(self.hidden):
             if re.search(r"</?translate[ >]", m[0]):
                 self.add("comment", *m.span())
@@ -142,13 +164,15 @@ class Checker:
             if not s.units and not self.in_code(s.start) and not re.search(r"\{\{\s*#switch:\s*$", self.text[:s.start]):
                 end = s.end
                 lone = (s.start == 0 or self.text[s.start - 1] == "\n") and self.text[end:end + 1] == "\n"
-                self.add("empty", s.start, s.end, [(s.start, end + lone, "")])
+                self.add("empty", s.start, s.end, [(s.start, end + lone, "")] if self.page.units else [])
         example_pipes = {a - 1 for _, _, parts in self.examples for a, _ in parts[1:]}
         for s in self.sections:
             if s.open != "<translate>":
                 continue
             before = self.hidden[max(0, s.start - 300):s.start]
             attr = re.search(r"<\w[^<>]*=\s*(?:\"[^\"<>]*|'[^'<>]*)\Z", before)
+            if attr and "\n" in attr[0] and not re.match(r"""[^<>"']*["'][^<>]*>""", self.hidden[s.end:s.end + 300]):
+                attr = None
             alt = re.search(r"\|\s*alt\s*=\s*[^|\[\]{}<>]*\Z", before, re.I)
             if alt and s.start - len(alt[0]) not in example_pipes:
                 attr = True
@@ -184,7 +208,7 @@ class Checker:
                 same = [u for u in units if self.old and id_ in self.old and self.old[id_].shown() == u.shown()]
                 for u in units if len(same) != 1 else [u for u in units if u is not same[0]]:
                     if len(same) == 1 or u is not units[0]:
-                        self.add("marker-twice", u.start, u.end, [self.no_marker(u)] if len(same) == 1 else [], keep=True)
+                        self.add("marker-twice", u.start, u.end, [self.no_marker(u)] if len(same) == 1 else [], unit=u, keep=True)
             if id_ == parser.title_id:
                 self.add("marker-twice", *m.span())
         if self.title:
@@ -194,10 +218,7 @@ class Checker:
                     break
         for m in parser.marker.finditer(self.hidden):
             if not self.section(m.start()) and not any(a <= m.start() < b for _, a, b in self.page.errors):
-                line = self.text[:m.start()].endswith("\n") or m.start() == 0
-                end = m.end() + (line and self.text[m.end():m.end() + 1] == "\n")
-                start = m.start() - (not line and self.text[m.start() - 1] == " ")
-                self.add("marker-out", *m.span(), [(start, end, "")])
+                self.add("marker-out", *m.span())
 
     def no_marker(self, u):
         return (u.start, u.end, u.text)
@@ -215,9 +236,13 @@ class Checker:
                 ends.add(b)
         for v, u, at in self.tvars:
             start, end = at + v.start, at + v.end
+            if self.plain[start] == "\0":
+                continue
             value = self.plain[at + v.value_start:at + v.value_end]
             link = self.text[max(0, start - 2):start] == "[["
             label = re.match(r"([^\[\]{}|<>\0]+)\|", value)
+            if label and self.embed(label[1]):
+                label = None
             close = "</>" if v.old else "</tvar>"
             again = re.search(r"<tvar[\s|>]", value, re.I)
             # the sample closing tag can be inside nowiki
@@ -233,17 +258,27 @@ class Checker:
                 name = re.sub(r"[\"'>]", "", v.name)
                 quote = '"' if re.search(r"[\s`=<]", name) or not name else ""
                 self.add("tvar-old", start, end, [(start, end, f"<tvar name={quote}{name}{quote}>{v.value}</tvar>")] if name == v.name else [], unit=u, keep=True)
+        outside = set()
         for m in re.finditer(r"<\s*(/?)\s*tvar\b[^<>]*>", self.plain, re.I):
             if m.start() in starts or m.end() in ends or any(a < m.start() < b for a, b in inside):
                 continue
             section = self.section(m.start())
             if not section:
-                if not self.page.errors:
-                    self.add("tvar-out", *m.span())
+                if self.page.errors or m.start() in outside:
+                    continue
+                end = m.end()
+                if not m[1]:
+                    close = re.compile(r"</tvar\s*>|</>|<tvar\b|<translate\b", re.I).search(self.plain, end)
+                    if close and close[0].startswith("</"):
+                        end = close.end()
+                        outside.add(close.start())
+                self.add("tvar-out", m.start(), end)
             elif m[1]:
                 self.add("tvar-end", *m.span())
             else:
-                self.bad_tvar(m, section)
+                close = self.bad_tvar(m, section)
+                if close is not None:
+                    ends.add(close)
         for u in self.page.units:
             values, seen = {}, set()
             for v in u.tvars:
@@ -263,7 +298,7 @@ class Checker:
                     self.add("tvar-same", u.start + same[-1].start, u.start + same[-1].end, edits, unit=u)
             names = [v.name for v in u.tvars if v.name]
             if names:
-                rest = scan.hide_all(u.raw, [(v.start, v.end) for v in u.tvars])
+                rest = self.view[u.start:u.end]
                 hits = list(re.finditer("|".join(re.escape("$" + n) for n in sorted(names, key=len, reverse=True)), rest))
                 if hits:
                     self.add("tvar-dollar", u.start + hits[0].start(), u.start + hits[0].end(), [(u.start + h.start(), u.start + h.start() + 1, "&#36;") for h in hits], unit=u, word=hits[0][0])
@@ -277,13 +312,16 @@ class Checker:
         closed = end and not end[0].lower().startswith("<tvar")
         if not closed:
             label = re.compile(r"[^\[\]{}|<>\0\n]+(?=\|)").match(self.plain, m.end(), unit.end)
-            cut = label.end() if label and self.text[m.start() - 2:m.start()] == "[[" else None
+            cut = label.end() if label and not self.embed(label[0]) and self.text[m.start() - 2:m.start()] == "[[" else None
             self.add("tvar-open", *m.span(), [(cut, cut, "</tvar>")] if cut else [], unit=unit)
-        elif re.fullmatch(r"<tvar\s*>", m[0], re.I) or not named:
-            self.add("tvar-form", m.start(), end.end(), [(*m.span(), f"<tvar name={self.number(unit)}>"), (*end.span(), "</tvar>")], unit=unit)
+        elif not named:
+            simple = re.fullmatch(r"<tvar\s*>", m[0], re.I)
+            self.add("tvar-form", m.start(), end.end(), [(*m.span(), f"<tvar name={self.number(unit)}>"), (*end.span(), "</tvar>")] if simple else [], unit=unit)
         else:
             self.add("tvar-form" if end[0] != "</>" and "name" not in m[0].lower() else "tvar-open", m.start(), end.end(),
                      [(*m.span(), f"<tvar name={named[1]}>"), (*end.span(), "</tvar>")], unit=unit)
+        if closed:
+            return end.end()
 
     def number(self, unit, word=""):
         used = self.names.setdefault(unit.start, {v.name for v in unit.tvars})
@@ -297,6 +335,8 @@ class Checker:
 
     def cut(self, unit, new):
         section = unit.section
+        if unit.id or len(self.page.units) <= 1:
+            return []
         if section.inline and len(section.units) == 1:
             return [(section.start, section.end, new)]
         if section.content.startswith("\n") and section.content.endswith("\n"):
@@ -309,9 +349,11 @@ class Checker:
         # skip wiki formatting checks inside code
         if not plain.strip("\0") and self.in_code(u.start):
             return
-        inside = [n for n in self.nodes if u.start <= n.start and n.end <= u.end]
+        left = bisect_left(self.node_starts, u.start)
+        right = bisect_left(self.node_starts, u.end)
+        inside = [n for n in self.nodes[left:right] if n.end <= u.end]
         templates = [n for n in scan.outer(inside) if n.kind == "{{"]
-        files = [n for n in inside if n.kind == "[[" and self.space(self.view[n.start + 2:n.end - 2]) == 6]
+        files = [n for n in inside if n.kind == "[[" and self.embed(self.view[n.start + 2:n.end - 2]) == 6]
         rest = scan.hide_all(view, [(n.start - u.start, n.end - u.start) for n in inside if n.kind != "[[" or n in files])
         rest = magic.sub(scan.blank, rest)
         words = re.sub(r"<[^<>]*>", scan.blank, rest)
@@ -321,7 +363,7 @@ class Checker:
         links = self.links(u, view, templates)
         lang = re.search(r"<languages\s*/?>", view, re.I)
         if lang:
-            self.add("languages-in", u.start + lang.start(), u.start + lang.end(), self.cut(u, lang[0]) if lang[0] == view.strip("\0\n ") else [], unit=u)
+            self.add("languages-in", u.start + lang.start(), u.start + lang.end(), self.cut(u, lang[0]) if lang[0] == u.text.strip() else [], unit=u)
         for n in files:
             self.add("file-in", n.start, n.end, unit=u)
         for n in templates:
@@ -341,7 +383,7 @@ class Checker:
                 self.add("template", n.start, n.end, [(n.start, n.end, f"<tvar name={self.number(u)}>{self.text[n.start:n.end]}</tvar>")], unit=u)
             else:
                 self.add("template", n.start, n.end, unit=u)
-        if not re.search(r"\w", words) and not templates and not files and not cats and not lang and "\0" not in plain.replace(u.raw[:u.raw.find("-->") + 3] if u.id else "\0\0", ""):
+        if not re.search(r"\w", words) and not templates and not files and not cats and not lang and "\0" not in plain:
             self.add("nothing", u.start, u.end, self.cut(u, clean(u)), unit=u)
         lines = view.split("\n")
         items = [x for x in lines if re.match(r"[*#:;]", x)]
@@ -410,23 +452,33 @@ class Checker:
         name = " ".join(name.replace("_", " ").lower().split())
         return self.spaces.get(name) if colon else 0
 
+    def embed(self, target):
+        if not target.lstrip().startswith(":"):
+            space = self.space(target)
+            if space in (6, 14):
+                return space
+
     def categories(self, u, view):
         found = list(re.finditer(r"\[\[\s*([^\[\]|:\0\1]+:[^\[\]|\1]+)(\|[^\[\]]*)?\]\]\n?", view))
         found = [m for m in found if self.space(m[1]) == 14]
-        movable = not re.search(r"<(?:noinclude|includeonly|onlyinclude)\b", self.plain, re.I)
+        if not found:
+            return found
+        movable = not re.search(r"<(?:noinclude|includeonly|onlyinclude|ref|gallery)\b", self.plain, re.I)
         for m in found:
             text = m[0].strip()
-            name = m[1].rstrip()
-            whole = text if "{{" in name else text.replace(m[1], name + "{{#translation:}}", 1)
-            tail = ("" if self.text.endswith("\n") else "\n") + whole
             start, end = u.start + m.start(), u.start + m.end()
             if not m[0].endswith("\n") and m.start() and view[m.start() - 1] == "\n":
                 start -= 1
-            edits = [(start, end, ""), (len(self.text), len(self.text), tail)] if movable else []
-            only = not re.search(r"\w", re.sub(r"\[\[[^\[\]]*\]\]", "", view[:m.start()] + view[m.end():]))
-            if edits and only and u.id:
-                edits[0] = (u.start, u.end, "")
-            self.add("category-in", u.start + m.start(), u.start + m.end(), edits, unit=u)
+            at = u.start + m.start()
+            alone = not view[:m.start()].rpartition("\n")[2].strip() and (m[0].endswith("\n") or not view[m.end():].partition("\n")[0].strip())
+            nested = any(n.start < at < n.end for n in self.nodes)
+            simple = not re.search(r"[\0\1{}<>]", text)
+            edits = []
+            if movable and alone and simple and not nested and view.strip() != text:
+                whole = text.replace(m[1], m[1].rstrip() + "{{#translation:}}", 1)
+                tail = ("" if self.text.endswith("\n") else "\n") + whole
+                edits = [(start, end, ""), (len(self.text), len(self.text), tail)]
+            self.add("category-in", at, u.start + m.end(), edits, unit=u)
         return found
 
     # return an empty string for links that already work
@@ -440,7 +492,7 @@ class Checker:
         if space is not None:
             if name.lower().replace("_", " ").startswith("special:mylanguage/") or space < 0 or space % 2 or space in (2, 6, 8, 10, 14, 828, 1198):
                 return ""
-            return "Special:MyLanguage/" + name
+            return "Special:MyLanguage/" + name if space == 12 else None
         wiki, _, rest = name.partition(":")
         allowed = others.get(wiki.strip().lower())
         first, colon, _ = rest.strip().partition(":")
@@ -449,7 +501,7 @@ class Checker:
             return ""
         if colon and (first in ("special", "user", "file", "image", "template", "category", "mediawiki", "module", "phab") or first.endswith("talk") or first in ("w", "en", "phab")):
             return ""
-        return f"{wiki}:Special:MyLanguage/{rest.strip()}"
+        return f"{wiki}:Special:MyLanguage/{rest.strip()}" if first == "help" and colon else None
 
     def links(self, u, view, templates):
         def in_template(at):
@@ -468,20 +520,25 @@ class Checker:
                 self.add("link-lang", start, end, unit=u)
             elif new or "special:mylanguage/" in special:
                 name = new or m[1].strip()
-                edits = [(start, end, f"[[<tvar name={self.number(u)}>{name}</tvar>|{label}]]")] if label.strip() else []
+                edits = [(start, end, f"[[<tvar name={self.number(u)}>{name}</tvar>|{label}]]")] if label.strip() and "\0" not in m[0] else []
                 self.add("link-lang" if new else "link-target", start, end, edits, unit=u)
         for v in u.tvars:
             before = u.raw[:v.start]
             if before.endswith("[[") and re.match(r"\s*(?:\||\]\])", u.raw[v.end:]) and not re.search(r"[\[\]{}|<>\n]", v.value):
                 new = self.target(v.value)
-                if new:
-                    self.add("link-lang", u.start + v.start - 2, u.start + v.end, [(u.start + v.value_start, u.start + v.value_end, new)], unit=u, keep=True)
+                if new != "":
+                    edits = [(u.start + v.value_start, u.start + v.value_end, new)] if new else []
+                    self.add("link-lang", u.start + v.start - 2, u.start + v.end, edits, unit=u, keep=True)
         for m in re.finditer(r"(?<!\[)\[((?:https?:)?//[^\s\[\]<>\"\0\1{}|]+)(?=[ \t\]])|(?<![\w/\[=\"'])(https?://[^\s\[\]<>\"\0\1{}|]+)", view):
             url = m[1] or m[2]
             if in_template(m.start()) or own_language.match(url):
                 continue
             if m[2]:
-                url = re.sub(r"[.,;:!?'।)]+$", "", url)
+                if view[m.end():m.end() + 1] in ("{", "\0", "\1") or view.startswith("<tvar", m.end()):
+                    continue
+                url = re.sub(r"[.,;:!?'।]+$", "", url)
+                while url.endswith(")") and url.count(")") > url.count("("):
+                    url = url[:-1]
             at = u.start + m.start(1 if m[1] else 2)
             self.add("url", at, at + len(url), [(at, at + len(url), f"<tvar name={self.number(u, 'url')}>{url}</tvar>")], unit=u)
         return found
@@ -490,17 +547,17 @@ class Checker:
         if not self.page.has_tags or self.page.errors:
             return
         text = self.plain
-        if not re.search(r"<languages\s*/?>", text, re.I) and not self.redirect:
+        if self.page.units and not re.search(r"<languages\s*/?>", text, re.I) and not self.redirect:
             new = "<noinclude><languages /></noinclude>" if self.space(self.title) == 10 and self.title else "<languages />\n"
             self.add("languages", 0, 0, [(0, 0, new)])
         for m in re.finditer(r"^(={1,6})[ \t]*(<translate(?: nowrap)?>)(.*?)</translate>[ \t]*\1[ \t\0]*$", self.hidden, re.M):
             if self.in_code(m.start(2)):
                 continue
             section = self.section(m.start(2))
-            u = section.units[0] if len(section.units) == 1 else None
+            u = section.units[0] if section and len(section.units) == 1 else None
             if u:
                 new = f"{m[1]} {u.text.strip()} {m[1]}" + (f" <!--T:{u.id}-->" if u.id else "")
-                self.add("heading-out", *m.span(), [(m.start(), m.end(), f"<translate>\n{new}\n</translate>")], unit=u)
+                self.add("heading-out", *m.span(), [(m.start(), m.end(), f"{section.open}\n{new}\n</translate>")], unit=u)
             else:
                 self.add("heading-out", *m.span())
         for s in self.sections:
@@ -524,15 +581,17 @@ class Checker:
                 mark = f"<!--T:{u.id}--> " if u.id else ""
                 self.add("list-in", s.start, s.end, [(s.start, s.end, f"{m[2]} {s.open}{mark}{body}</translate>")], unit=u)
         view = self.outside_view
-        found = scan.nodes(view)
+        found = self.outside_nodes
+        standalone = {n.start for n in scan.outer(found) if n.kind == "[["}
         for m in re.finditer(r"\[\[\s*([^\[\]|:\0]+:[^\[\]|{}\0]+)(\|[^\[\]]*)?\]\]", view):
             if self.space(m[1]) == 14:
                 end = m.start(1) + len(m[1].rstrip())
-                self.add("category", *m.span(), [(end, end, "{{#translation:}}")])
+                edits = [(end, end, "{{#translation:}}")] if m.start() in standalone and "\0" not in m[0] else []
+                self.add("category", *m.span(), edits)
         self.outside(view, found)
 
     def outside(self, view, found):
-        hidden = []
+        hidden = self.generated.copy()
         # check the caption and alt text even in examples
         for _, _, parts in self.examples:
             a, b = parts[0]
@@ -544,32 +603,37 @@ class Checker:
                     alt = re.match(r"\s*alt\s*=\s*", view[a:b], re.I)
                     if alt:
                         hidden.append((a, a + alt.end()))
-                    elif scan.file_option.fullmatch(view[a:b]):
+                    elif scan.file_setting(view[a:b]):
                         hidden.append((a, b))
         for n in found:
             if n.kind != "[[":
                 hidden.append((n.start, n.end))
                 continue
-            first = n.parts()[0]
+            parts = n.parts()
+            first = parts[0]
             name = view[first[0]:first[1]]
             space = self.space(name)
-            if space in (6, 14) or name.strip().lower().startswith("special:mylanguage/") or len(n.parts()) == 1 and (space is None or space < 0):
+            target = name.strip().lstrip(":").replace("_", " ")
+            user = re.fullmatch(r"(?:(?:[a-z-]+):)?(?:user(?: talk)?:|special:contributions/)([^|]+)", target, re.I)
+            if len(parts) == 2:
+                label = view[parts[1][0]:parts[1][1]].strip().replace("_", " ")
+                if user and (label == user[1] or "user talk:" in target.lower() and label.lower() in ("talk", "discussion")):
+                    hidden.append((n.start, n.end))
+                    continue
+                if space is None and label == target.partition(":")[2]:
+                    hidden.append((n.start, n.end))
+                    continue
+            embedded = space in (6, 14) and not name.lstrip().startswith(":")
+            if embedded or len(parts) == 1 and (space is None or space < 0 or space in (2, 3)):
                 hidden.append((n.start, n.end))
-            elif len(n.parts()) > 1:
+            elif len(parts) > 1:
                 hidden.append((n.start, first[1]))
         view = magic.sub(scan.blank, view)
         view = scan.hide_all(view, hidden)
         view = scan.hide_example_tags(view)
-        view = re.sub(r"<[^<>]*>", scan.blank, view)
-        view = re.sub(r"(?:https?:)?//[^\s\]]+", scan.blank, view)
-        view = re.sub(r"^\s*:*(?:\{\||\|-).*$", scan.blank, view, flags=re.M)
-        view = re.sub(r"(?:^|(?<=\|\|)|(?<=!!))\s*[|!]?[^|!\n\[\]]*=\s*[\"\w][^|\n]*\|(?!\|)", scan.blank, view, flags=re.M)
         view = re.sub(r"^\s*#\w+(?=\s*:?\s*\0)", scan.blank, view, flags=re.M) if self.redirect else view
-        at = 0
-        for line in view.split("\n"):
-            if re.search(r"[^\W\d_]{2,}", line):
-                self.add("outside", at, at + len(line))
-            at += len(line) + 1
+        for start, end in scan.outside_lines(self.text, view):
+            self.add("outside", start, end)
 
     def files(self):
         if not self.page.has_tags or self.page.errors:
@@ -578,7 +642,7 @@ class Checker:
             if n.kind != "[[":
                 continue
             parts = n.parts()
-            if self.space(self.plain[parts[0][0]:parts[0][1]]) != 6 or self.plain[parts[0][0]:].lstrip().startswith(":"):
+            if self.embed(self.plain[parts[0][0]:parts[0][1]]) != 6:
                 continue
             inside = self.section(n.start)
             for a, b in parts[1:]:
@@ -587,44 +651,74 @@ class Checker:
                     self.add("side", a, b)
             if inside:
                 continue
-            caption = [(a, b) for a, b in parts[1:] if not scan.file_option.match(self.plain[a:b])]
+            for a, b in parts[1:]:
+                start = a + len(self.plain[a:b]) - len(self.plain[a:b].lstrip())
+                section = self.section(start)
+                if not section or section.start != start or len(section.units) != 1 or section.end > b:
+                    continue
+                u = section.units[0]
+                alt = re.fullmatch(r"alt\s*=\s*(.+)", u.text, re.I)
+                if alt:
+                    edits = []
+                    if not self.plain[section.end:b].strip() and not re.search(r"[<>{}\[\]|]", alt[1]):
+                        mark = f"<!--T:{u.id}--> " if u.id else ""
+                        edits = [(start, section.end, f"alt=<translate nowrap>{mark}{alt[1]}</translate>")]
+                    self.add("alt-in", start, section.end, edits, unit=u)
+            caption = [(a, b) for a, b in parts[1:] if not scan.file_setting(self.plain[a:b])]
             if caption:
                 a, b = caption[-1]
                 words = self.plain[a:b]
-                if "<translate" not in words and scan.has_words(re.sub(r"\{\{[^{}]*\}\}|<[^<>]*>|(?:https?:)?//[^\s\]]+", "", words)):
+                if not re.search(r"</?translate\b", words, re.I) and scan.has_words(re.sub(r"\{\{[^{}]*\}\}|<[^<>]*>|(?:https?:)?//[^\s\]]+", "", words)):
                     a, b = a + len(words) - len(words.lstrip()), b - (len(words) - len(words.rstrip()))
-                    self.add("caption", a, b, [(a, a, "<translate>"), (b, b, "</translate>")])
+                    edits = [] if re.search(r"[\0<>{}]", words) else [(a, a, "<translate>"), (b, b, "</translate>")]
+                    self.add("caption", a, b, edits)
             for a, b in parts[1:]:
                 m = re.match(r"\s*alt\s*=\s*(.*\S)\s*$", self.plain[a:b], re.S | re.I)
                 if m and "<" not in m[1] and "{{" not in m[1] and scan.has_words(m[1]):
-                    self.add("caption", a, b, [(a + m.start(1), a + m.start(1), "<translate nowrap>"), (a + m.end(1), a + m.end(1), "</translate>")])
+                    edits = [] if "\0" in m[1] else [(a + m.start(1), a + m.start(1), "<translate nowrap>"), (a + m.end(1), a + m.end(1), "</translate>")]
+                    self.add("alt", a, b, edits)
 
     def params(self):
         if self.page.errors:
             return
         view = self.outside_view
-        done = set()
-        found = scan.nodes(view)
-        for n in found:
-            if n.kind != "{{" or n.start in done:
+        found = self.outside_nodes
+        for index, n in enumerate(found):
+            if n.kind != "{{":
                 continue
             parts = n.parts()
             name = view[parts[0][0]:parts[0][1]].strip()
+            if name.lower() == "tnt":
+                self.add("tnt", n.start, n.end)
+            first = bisect_right(self.starts, n.start)
+            last = bisect_left(self.starts, n.end)
+            if first == last or len(parts) == 1:
+                continue
             if name.startswith("#") or re.match(r"(?:safesubst:|subst:)?\s*#", name) or ":" in name and self.space(name) not in (0, 2, 4, 10, 12) or not name:
                 continue
-            inner = [x for x in found if n.start < x.start and x.end < n.end]
-            flat = scan.hide_all(view, [(x.start, x.end) for x in inner])
-            bare = [(a, b) for a, b in parts[1:] if "=" not in flat[a:b]]
-            hit = [(a, b) for a, b in bare if any(a <= s.start and s.end <= b and (s.open == "<translate>" or "=" in s.content) for s in self.sections)]
+            # nested calls handle their own parameters
+            end = index + 1
+            while end < len(found) and found[end].start < n.end:
+                end += 1
+            children = scan.outer(found[index + 1:end])
+            flat = scan.hide_all(view[n.start:n.end], [(c.start - n.start, c.end - n.start) for c in children])
+            bare, numbered, hit, padded = [], False, False, False
+            for a, b in parts[1:]:
+                value = flat[a - n.start:b - n.start]
+                if "=" in value:
+                    numbered |= bool(re.match(r"\s*\d+\s*=", value))
+                    continue
+                bare.append(a)
+                padded |= self.text[a:b] != self.text[a:b].strip()
+                for j in range(bisect_left(self.starts, a), bisect_left(self.starts, b)):
+                    s = self.sections[j]
+                    if s.end <= b and not any(c.start < s.start < c.end for c in children):
+                        hit = True
             if not hit:
                 continue
-            numbered = any(re.match(r"\s*\d+\s*=", flat[a:b]) for a, b in parts[1:])
-            edits = [] if numbered else [(a, a, f"{i}=") for i, (a, b) in enumerate(bare, 1)]
+            # named parameters trim leading and trailing whitespace
+            edits = [] if numbered or padded else [(a, a, f"{i}=") for i, a in enumerate(bare, 1)]
             self.add("param", n.start, n.end, edits)
-            done.add(n.start)
-        for n in found:
-            if n.kind == "{{" and view[n.parts()[0][0]:n.parts()[0][1]].strip().lower() == "tnt":
-                self.add("tnt", n.start, n.end)
 
     def lists(self):
         if self.page.errors:
@@ -650,17 +744,17 @@ class Checker:
         for id_, u in self.old.items():
             if id_ not in now:
                 gone.setdefault(u.shown(), []).append(id_)
+        unmarked = Counter(u.shown() for u in self.page.units if not u.id)
         for u in self.page.units:
             if not u.id:
                 ids = gone.get(u.shown())
-                if ids:
-                    id_ = ids.pop(0)
-                    if not ids:
-                        gone.pop(u.shown())
-                    self.add("marker-lost", u.start, u.end, [(u.start, u.end, parser.marked(u, id_))], unit=u, keep=True)
+                if ids and len(ids) == unmarked[u.shown()] == 1:
+                    id_ = ids[0]
+                    edits = [(u.start, u.end, parser.marked(u, id_))] if self.old[id_].text == u.text else []
+                    self.add("marker-lost", u.start, u.end, edits, unit=u, keep=True)
             elif u.id not in self.old:
                 self.add("marker-hand", u.start, u.end)
-            elif len(u.text) > 40 and SequenceMatcher(None, self.old[u.id].shown()[:3000], u.shown()[:3000], False).ratio() < .4:
+            elif len(u.text) > 40 and self.old[u.id].text != u.text and SequenceMatcher(None, self.old[u.id].shown()[:3000], u.shown()[:3000], False).ratio() < .4:
                 self.add("changed-much", u.start, u.end)
 
 
@@ -685,23 +779,36 @@ def units(page, old):
     return out + gone
 
 
-def fix(text, everything=False, rounds=100, **about):
-    best = Checker(text, **about)
-    issues = best.run()
+def blockers(issues):
+    return Counter(i.key for i in issues if i.level in ("save", "mark") or i.key in ("split", "tvar-open", "tvar-end"))
+
+
+def fix(text, everything=False, rounds=100, initial=None, **about):
+    if initial is None:
+        best = Checker(text, **about)
+        issues = best.run()
+    else:
+        best, issues = initial
     refused = set()
     for _ in range(rounds):
         todo = [i for i in issues if i.edits and (everything or not i.touches()) and (i.key, text[i.start:i.end]) not in refused]
         if not todo:
             break
+        before = blockers(issues)
         # retry fixes one at a time if the batch fails
         for some in [todo, *([i] for i in todo)] if len(todo) > 1 else [todo]:
             new = apply(text, some)
-            after = Checker(new, **about)
-            if new != text and len(after.page.errors) <= len(best.page.errors) and (everything or not moved(best.page, after.page)):
-                text, best, issues = new, after, after.run()
-                break
+            if new != text and all(new.count(c) <= text.count(c) for c in ("\0", "\1")):
+                after = Checker(new, **about)
+                if not moved(best.page, after.page, everything, some):
+                    left = after.run()
+                    if blockers(left) <= before:
+                        text, best, issues = new, after, left
+                        break
             if len(some) == 1:
                 refused.add((some[0].key, text[some[0].start:some[0].end]))
+    if refused:
+        issues = [copy(i) for i in issues]
     for i in issues:
         if (i.key, text[i.start:i.end]) in refused:
             i.edits = []
@@ -717,12 +824,21 @@ def apply(text, issues):
             continue
         taken += spans
         edits += issue.edits
-    for a, b, words in sorted(edits, key=lambda e: -e[0]):
-        text = text[:a] + words + text[b:]
-    return text
+    out, at = [], 0
+    for a, b, words in sorted(edits, key=lambda e: e[0]):
+        out.extend((text[at:a], words))
+        at = b
+    out.append(text[at:])
+    return "".join(out)
 
 
-def moved(before, after):
-    was = {u.id: u.shown() for u in before.units if u.id and not u.error}
-    now = {u.id: u.shown() for u in after.units if u.id and not u.error}
-    return any(id_ in now and now[id_] != shown for id_, shown in was.items())
+def moved(before, after, everything=False, fixes=()):
+    if before.units and not after.units:
+        return True
+    # only drop a marker when the history identifies a copy
+    removed = {i.unit for i in fixes if i.key in ("marker-early", "marker-twice")}
+
+    def marked(units):
+        return Counter((u.id, None if everything else u.shown()) for u in units if u.id and not u.error and u not in removed)
+
+    return bool(marked(before.units) - marked(after.units))

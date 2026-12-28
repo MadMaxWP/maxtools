@@ -184,6 +184,119 @@ More
 [[Category:B{{#translation:}}]]""")
         self.assertEqual(left, [])
 
+    def test_ambiguous_markers(self):
+        for text in (body("One") + "\n<!--T:12-->\n<translate>Two</translate>", body("<!--T:1-->\n\nText")):
+            self.assertEqual(fixed(text), text)
+        old = {u.id: u for u in parser.Page(body("<!--T:1--> Text\n\n<!--T:2--> Text")).units}
+        self.assertEqual(fixed(body("Text"), old=old), body("Text"))
+        self.assertEqual(fixed(body("Text\n\nText"), old={"1": old["1"]}), body("Text\n\nText"))
+        self.assertEqual(fixed(body("<!--T:1-->\n\nText"), old=old), body("<!--T:1-->\nText"))
+
+    def test_duplicate_unit_safety(self):
+        first = parser.Page(body("<!--T:1--> One\n\n<!--T:1--> Two"))
+        second = parser.Page(body("<!--T:1--> Two"))
+        self.assertTrue(page.moved(first, second))
+        self.assertTrue(page.moved(first, second, everything=True))
+        self.assertTrue(page.moved(first, parser.Page(body("<!--T:1--> Other\n\n<!--T:1--> Two"))))
+        self.assertEqual(fixed(first.text, False), first.text)
+        self.assertEqual(fixed(first.text, False, old={"1": first.units[0]}), body("<!--T:1--> One\n\nTwo"))
+
+    def test_preserve_only_block(self):
+        for text in ("{{Box}}\n<translate></translate>", "<translate> \n</translate>", body("{{Box}}"), body("<!--T:7--> {{Box}}\n\nHello")):
+            self.assertEqual(fixed(text), text)
+
+    def test_conditional_categories(self):
+        for inner in ("{{#if:1|[[Category:Hidden]]}}", "[[Category:Hidden|{{#translation:}}]]", "Text [[Category:Hidden]]",
+                      "Text\n[[Category:Hidden|<nowiki>Sort</nowiki>]]", "<ref>\n[[Category:Hidden]]\n</ref>"):
+            self.assertIn("category-in", keys(body(inner)))
+            self.assertEqual(fixed(body(inner)), body(inner))
+        text = body("Intro") + "\n{{#if:1|[[Category:Hidden]]}}"
+        self.assertEqual(fixed(text), text)
+
+    def test_file_options_and_descriptions(self):
+        for option in ("{{dir|{{PAGELANGUAGE}}|left|right}}", "style=\"width:100%;\"", "100x50px", "link=Page", "alt=🙂"):
+            self.assertEqual(keys(body("Intro") + "\n[[File:X.jpg|" + option + "]]"), [])
+        text = body("Intro") + "\n[[File:X.jpg|alt=A red ball|A caption]]"
+        self.assertCountEqual(keys(text), ["caption", "alt"])
+        self.assertEqual(fixed(text), body("Intro") + "\n[[File:X.jpg|alt=<translate nowrap>A red ball</translate>|<translate>A caption</translate>]]")
+        text = body("Intro") + "\n[[File:X.jpg|<!--T:51--> A caption]]"
+        self.assertEqual(fixed(text), text)
+
+    def test_alt_option_inside_unit(self):
+        text = body("Intro") + "\n[[File:X.jpg|<translate><!--T:1--> alt=Hello</translate>]]"
+        self.assertEqual(keys(text), ["alt-in"])
+        self.assertEqual(fixed(text, False), text)
+        self.assertEqual(fixed(text), body("Intro") + "\n[[File:X.jpg|alt=<translate nowrap><!--T:1--> Hello</translate>]]")
+
+    def test_embedded_variables(self):
+        text = body("See [[<tvar name=1>File:A.png|right|frameless</tvar>]]")
+        self.assertNotIn("tvar-label", keys(text))
+        self.assertIn("tvar-label", keys(text.replace("File:", ":File:")))
+        self.assertEqual(keys(body("See <tvar>A</tvar>.")), ["tvar-form"])
+        self.assertEqual(keys(body("See <tvar>A</tvar>.</tvar>")), ["tvar-form", "tvar-end"])
+        self.assertNotIn("tvar-name", keys(body("See <tvar name=one_1>A</tvar>.")))
+        self.assertEqual(keys(body("Intro") + "\n<tvar name=x>URL</tvar>").count("tvar-out"), 1)
+
+    def test_gallery_and_outside_lines(self):
+        pic = "<gallery>\nFile:Name.jpg|link=Example\nFile:B.png|alt=Sunset\nFile:C.svg|Description\n</gallery>"
+        text = body("Intro\n\nNext") + "\n" + pic
+        rows = tool.together(text, page.Checker(text).run(), "")
+        self.assertEqual([(i["line"], i["text"]) for r in rows for i in r["places"]], [(9, "File:B.png|alt=Sunset"), (10, "File:C.svg|Description")])
+        self.assertIn(pic, prepare.run("Intro\n" + pic)[0])
+        self.assertEqual(keys(body("Intro") + '\n<div style="color:red;\nfont-weight:bold;">\n</div>'), [])
+
+    def test_outside_labels(self):
+        for text in ("[[User:Foo|Foo]] ([[User talk:Foo|talk]]) 04:23, 2 May 2026 (UTC)", "[[Special:Contributions/Foo|Foo]]",
+                     "info@example.org", "| en-N, hi-4", '| data-sort-value="ITA"| ITA', "&nbsp;"):
+            self.assertEqual(keys(body("Intro") + "\n" + text), [], text)
+        for text in ("[[User:Foo|Our team]]", "[[Special:MyLanguage/Page|Go to page]]", "| 日本", "| हिन्दी", '| data-sort-value="ITA"| Italy'):
+            self.assertIn("outside", keys(body("Intro") + "\n" + text), text)
+
+    def test_generated_rows(self):
+        before = body("Intro") + "\n"
+        table = "{{Wikidata list|query=x}}\n| Generated text\n[[File:X.jpg|Caption]]\n{{Wikidata list end}}"
+        self.assertEqual(keys(before + table), [])
+        self.assertEqual(fixed(before + table), before + table)
+        self.assertEqual(keys(before + table + "\nOther prose"), ["outside"])
+        self.assertIn("outside", keys(before + table.rsplit("\n", 1)[0]))
+
+    def test_literal_code(self):
+        for example in ("<nowiki>hello</nowiki>", "<nowiki>hi</nowiki>", "<nowiki><tvar|x>text</></nowiki>",
+                        "See <tvar name=1>today</tvar> <nowiki>$1</nowiki>"):
+            text = body("Intro\n\n" + example)
+            self.assertEqual(fixed(text), text)
+        self.assertEqual(keys(body("Intro") + "\n<code>pip install pywikibot</code>"), [])
+        self.assertIn("outside", keys(body("Intro") + "\n<code>cmd</code> Run this"))
+
+    def test_parameter_boundaries(self):
+        outer = "<languages />\n{{Box|{{Inner|<translate nowrap>Text</translate>}}}}"
+        self.assertEqual(fixed(outer), outer.replace("Inner|", "Inner|1="))
+        for lead in ("1=x|", "  padded  |"):
+            text = "<languages />\n{{Box|" + lead + "<translate>Text</translate>}}"
+            self.assertIn("param", keys(text))
+            self.assertEqual(fixed(text), text)
+
+    def test_uncertain_links(self):
+        text = body("See [[An article|the article]] or [[<tvar name=1>Project:Guide</tvar>|our guide]].")
+        self.assertEqual([(i.key, i.level) for i in page.Checker(text).run()], [("link-lang", "tip")] * 2)
+        self.assertEqual(fixed(text), text)
+        self.assertNotIn("url", keys(body("https://example.org/{{lang}}/rest")))
+        self.assertEqual(fixed(body("See https://example.org/wiki/A_(B).")), body("See <tvar name=url>https://example.org/wiki/A_(B)</tvar>."))
+
+    def test_tag_form_and_redirect(self):
+        data = tool.check("<Translate>Page</Translate>", "", meta, None)
+        self.assertTrue(data["tagged"])
+        self.assertEqual(data["fixed"]["text"], "<languages />\n<translate>Page</translate>")
+        for text in ('<translate lang="fr">Page</translate>', "#REDIRECT [[Help:A]]", "<!-- <translate>Page</translate> -->\n<languages />"):
+            self.assertEqual(tool.check(text, "", meta, None)["fixed"]["text"], text)
+
+    def test_separate_explanations(self):
+        text = body("See [[Link\n\n{{Template here")
+        rows = [r for r in tool.check(text, "", meta, None)["issues"] if r["key"] == "split"]
+        self.assertEqual(len(rows), 2)
+        self.assertIn("[[]]", rows[0]["text"])
+        self.assertIn("{{}}", rows[1]["text"])
+
     def test_translation(self):
         def found(source, text, names=None):
             return [k for k, _ in translation.check(source, text, names)]

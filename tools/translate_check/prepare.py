@@ -5,11 +5,14 @@ from tools.translate_check import page, parser, scan
 
 def run(text, **about):
     checker = page.Checker(text, **about)
+    if checker.redirect or checker.page.has_tags or re.search(r"<\s*/?\s*translate\b", checker.plain, re.I):
+        return text, checker.run()
     plain = checker.plain
     found = scan.nodes(plain)
     solid = [(n.start, n.end) for n in scan.outer(found)]
     hidden = [m.span() for m in scan.comment.finditer(checker.hidden)] + [m.span() for m in scan.code.finditer(checker.hidden)]
     hidden += [m.span() for m in parser.nowiki.finditer(text)]
+    hidden += [m.span() for m in scan.gallery.finditer(plain)] + checker.generated
     # keep multiline templates and files together
     lines = list(plain)
     for a, b in solid + hidden:
@@ -17,6 +20,7 @@ def run(text, **about):
             if lines[i] == "\n":
                 lines[i] = "\0"
     lines = "".join(lines).split("\n")
+    plain = scan.hide_all(plain, hidden)
     view = scan.hide_all(plain, [(n.start, n.end) for n in found if n.kind != "[[" or checker.space(plain[n.start + 2:n.end - 2]) in (6, 14) and not plain[n.start + 2:].lstrip().startswith(":")])
     view = scan.hide_example_tags(view)
     if checker.examples:
@@ -81,6 +85,8 @@ def run(text, **about):
     close()
     out += [""] * blanks
     tagged = "\n".join(out)
+    if parser.Page(tagged).errors:
+        return text, checker.run()
     return page.fix(tagged, everything=True, **about)
 
 

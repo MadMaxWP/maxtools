@@ -75,7 +75,10 @@ def load(site, name):
     old, at = {}, ""
     if last and last["action"] == "mark":
         at = last["timestamp"]
-        old = {u.id: u for u in parser.Page(marked_text(site, last, rev["revid"], text)).units if u.id} or None
+        marked = parser.Page(marked_text(site, last, rev["revid"], text))
+        ids = [u.id for u in marked.units if u.id]
+        # a broken revision can't tell us which marker belongs to which unit
+        old = None if marked.errors or len(ids) != len(set(ids)) else {u.id: u for u in marked.units if u.id} or None
     elif last:
         # unmarking leaves the translations in place
         old = None
@@ -109,7 +112,7 @@ def check(text, name, site, old, found=None):
     checker = page.Checker(text, **about_page)
     issues = checker.run()
     notes = []
-    tagged = checker.page.has_tags
+    tagged = checker.page.has_tags or any(i.key == "tag-form" for i in issues)
     if checker.redirect:
         notes.append("This page is a redirect.")
     if name and not tagged and re.search(r"/[a-z]{2,3}(-[a-z-]+)?$", name):
@@ -121,8 +124,9 @@ def check(text, name, site, old, found=None):
         safe = prepare.run(text, **about_page)
         whole = safe
     else:
-        safe = page.fix(text, **about_page)
-        whole = page.fix(text, everything=True, **about_page) if any(i.edits and i.touches() for i in safe[1]) else safe
+        initial = checker, issues
+        safe = page.fix(text, initial=initial, **about_page)
+        whole = page.fix(text, everything=True, initial=initial, **about_page) if any(i.edits and i.touches() for i in safe[1]) else safe
     levels = {i.level for i in issues}
     return {
         "title": name, "site": site, "url": wiki.page_url(site, name) if name else "", "tagged": tagged, "notes": notes,
@@ -138,10 +142,10 @@ def together(text, issues, name):
     rows = {}
     for i in issues:
         level, head, what, example = rules[i.key]
-        row = rows.setdefault(i.key, {"key": i.key, "level": level, "title": head, "text": what.replace("{}", i.word), "example": example, "places": []})
+        row = rows.setdefault((i.key, i.word), {"key": i.key, "level": level, "title": head, "text": what.replace("{}", i.word), "example": example, "places": []})
         line = page.bisect_right(starts, i.start)
         words = " ".join(text[i.start:i.end].split())
-        if len(row["places"]) < 200:
+        if len(row["places"]) < 1000:
             row["places"].append({"line": line if i.end else 0, "text": words[:160] + ("..." if len(words) > 160 else ""), "fix": "touches" if i.edits and i.touches() else "safe" if i.edits else ""})
         else:
             row["more"] = row.get("more", 0) + 1
@@ -153,12 +157,14 @@ def result(text, new, left, name):
 
 
 def changes(old, new):
+    if old == new:
+        return []
     a, b = old.split("\n"), new.split("\n")
     out = []
-    for kind, i, j, k, m in SequenceMatcher(None, a, b, False).get_opcodes():
+    for kind, i, j, k, m in SequenceMatcher(None, a, b, len(a) > 2000).get_opcodes():
         if kind != "equal":
             out.append({"line": i + 1, "old": "\n".join(a[i:j]), "new": "\n".join(b[k:m]), "gone": kind == "delete"})
-    return out[:300]
+    return out
 
 
 def translations(site, name, language):

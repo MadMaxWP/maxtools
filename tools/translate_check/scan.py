@@ -6,13 +6,27 @@ comment = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 runs = re.compile(r"\{{2,}|\}{2,}|\[\[+|\]\]+|\|")
 html = re.compile(r"<(/?)([a-z][a-z0-9]*)\b[^<>]*?(/?)>", re.I)
 shown_tvar = re.compile(r"<tvar\s+name\s*=[^<>]*>(?:<nowiki>)?[^<>]*&lt;/tvar\s*(?:>|&gt;)(?:</nowiki>)?", re.I)
+gallery = re.compile(r"<gallery\b[^<>]*>(.*?)</gallery\s*>", re.I | re.S)
+gallery_file = re.compile(r"^[ \t]*(?:file:|image:)?[^|\n<>]+\.[a-z0-9]{2,8}[ \t]*(?=\||$)", re.M | re.I)
+gallery_option = re.compile(r"\|[ \t]*(?:link|lang|class|page|start|end|thumbtime)[ \t]*=[^|\n]*|\|[ \t]*alt[ \t]*=", re.I)
+signature = re.compile(r"\([|\s\0]*\)\s*\d{1,2}:\d\d, [0-9]{1,2} [A-Za-z]+ \d{4} \(UTC\)")
+babel = re.compile(r"[a-z]{2,3}(?:-[a-z]{2,8})*-(?:N|\d(?:\.\d)?)(?:\s*,\s*[a-z]{2,3}(?:-[a-z]{2,8})*-(?:N|\d(?:\.\d)?))*")
 paired = {
     "abbr", "b", "bdi", "bdo", "big", "blockquote", "center", "cite", "code", "del", "div", "em", "font", "gallery", "i", "includeonly",
     "ins", "kbd", "noinclude", "onlyinclude", "poem", "ref", "s", "samp", "section", "small", "span", "strike", "strong", "sub", "sup",
     "table", "tt", "u", "ul", "ol", "dl", "var",
 }
 # the last unrecognized file option is the caption
-file_option = re.compile(r"\s*(?:\d*x?\d+\s*px|thumb|thumbnail|frame|framed|frameless|border|left|right|center|centre|none|baseline|middle|sub|super|top|text-top|bottom|text-bottom|upright)\s*$|\s*(?:thumb|thumbnail|upright|alt|link|lang|page|class|start|end|thumbtime|muted|loop)\s*=.*|\s*\{\{[^{}]*\}\}\s*$", re.S | re.I)
+file_option = re.compile(r"(?:\d*x?\d+\s*px|thumb|thumbnail|frame|framed|frameless|border|left|right|center|centre|none|baseline|middle|sub|super|top|text-top|bottom|text-bottom|upright|muted|loop|noicon)|(?:thumb|thumbnail|upright|alt|link|lang|page|class|style|start|end|thumbtime|muted|loop)\s*=.*", re.S | re.I)
+
+
+def file_setting(value):
+    value = value.strip()
+    if not value or file_option.fullmatch(value):
+        return True
+    if value.startswith("{{"):
+        return any(n.start == 0 and n.end == len(value) for n in nodes(value))
+    return False
 
 
 def blank(m):
@@ -91,10 +105,55 @@ def hide_example_tags(text):
 
 
 def hide_all(text, spans):
+    if not spans:
+        return text
     text = list(text)
     for start, end in spans:
         text[start:end] = "\0" * (end - start)
     return "".join(text)
+
+
+def generated_ranges(text, found):
+    start = None
+    for n in outer(found):
+        if n.kind != "{{":
+            continue
+        a, b = n.parts()[0]
+        name = " ".join(text[a:b].lower().replace("_", " ").split()).removeprefix("template:")
+        if name == "wikidata list":
+            start = n.end
+        elif name == "wikidata list end" and start is not None:
+            yield start, n.start
+            start = None
+
+
+def outside_lines(source, view):
+    # count masked newlines when reporting source lines
+    chars = list(view)
+    for m in re.finditer("\n", source):
+        chars[m.start()] = "\n"
+    view = "".join(chars)
+    hidden = []
+    for g in gallery.finditer(view):
+        for pattern in (gallery_file, gallery_option):
+            hidden.extend(m.span() for m in pattern.finditer(view, g.start(1), g.end(1)))
+    view = hide_all(view, hidden)
+    view = re.sub(r"<(code|kbd|samp)\b[^<>\n]*>[^<\n]*</\1>", blank, view, flags=re.I)
+    view = re.sub(r"<[^<>\n]*>|</?[a-zA-Z][\w-]*\s[^<>]*>|&(?:[a-zA-Z]+|#x[\da-fA-F]+|#\d+);", lambda m: re.sub(r"[^\n]", "\0", m[0]), view)
+    view = re.sub(r"(?:https?:)?//[^\s\]]+|(?<![\w.+-])[\w.+-]+@[\w.-]+\.\w+", blank, view)
+    view = re.sub(r"^[ \t:]*(?:\{\||\|-).*$", blank, view, flags=re.M)
+    view = re.sub(r"""^[ \t]*\|[ \t]*data-sort-value=["']([A-Z]{2,3})["'][ \t]*\|[ \t]*\1[ \t]*$""", blank, view, flags=re.M)
+    view = re.sub(r"(?:^|(?<=\|\|)|(?<=!!))[ \t]*[|!]?[ \t]*(?:style|scope|width|height|align|valign|class|id|rowspan|colspan|data-[\w-]+)[ \t]*=[^|\n]*\|(?!\|)", blank, view, flags=re.M | re.I)
+    at = 0
+    for line in view.split("\n"):
+        raw = source[at:at + len(line)]
+        if re.search(r"\[\[\s*:?(?:user(?: talk)?:|special:contributions/)", raw, re.I):
+            line = signature.sub(blank, line)
+        words = line.strip("\0 \t|!")
+        if words and not (line.lstrip().startswith("|") and babel.fullmatch(words)):
+            if re.search(r"[^\W\d_]{2,}|[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]|[^\W\d_][\u0900-\u0903\u093a-\u094f]", words):
+                yield at, at + len(line)
+        at += len(line) + 1
 
 
 def loose_tags(text):

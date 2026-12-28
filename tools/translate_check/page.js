@@ -12,10 +12,10 @@ const levels = { save: ['danger', 'Stops saving'], mark: ['danger', 'Stops marki
 const states = {
   save: ['danger', 'The wiki will not save this text.'],
   mark: ['danger', 'This page can be saved, but not marked.'],
-  bad: ['warning', 'This page can be marked, but it has mistakes.'],
-  tip: ['success', 'No mistakes found, only tips.'],
-  good: ['success', 'No mistakes found.'],
-  none: ['info', 'This page has no <translate> tags yet. The version with tags is ready below.']
+  bad: ['warning', 'Review the highlighted mistakes before marking this page.'],
+  tip: ['success', 'Only tips came up in these checks.'],
+  good: ['success', 'These checks found no issues.'],
+  none: ['info', 'This page has no <translate> tags yet.']
 };
 const unitStates = { new: ['success', 'New'], changed: ['warning', 'Changed'], variables: ['info', 'Only a variable changed'], same: ['default', 'Same'], gone: ['danger', 'Removed'], '': ['default', 'Marked'] };
 const pieces = text => text.split('`');
@@ -29,7 +29,8 @@ const Mistake = {
   <p>{{ row.text }}</p>
   <pre v-if="row.example">{{ row.example }}</pre>
   <ul class="list-unstyled places"><li v-for="(p, i) in row.places.slice(0, open)" :key="i"><span v-if="p.line" class="small">Line {{ num(p.line) }}</span> <span class="mono small">{{ p.text }}</span> <span v-if="p.fix" class="tiny">{{ p.fix === 'safe' ? 'has a fix' : 'has a fix, but translators have to check the unit again' }}</span></li></ul>
-  <details v-if="row.places.length > open"><summary>{{ plural(row.places.length - open + (row.more || 0), 'more place') }}</summary><ul class="list-unstyled places"><li v-for="(p, i) in row.places.slice(open)" :key="i"><span class="small">Line {{ num(p.line) }}</span> <span class="mono small">{{ p.text }}</span></li></ul></details>
+  <details v-if="row.places.length > open"><summary>{{ plural(row.places.length - open, 'more place') }}</summary><ul class="list-unstyled places"><li v-for="(p, i) in row.places.slice(open)" :key="i"><span class="small">Line {{ num(p.line) }}</span> <span class="mono small">{{ p.text }}</span> <span v-if="p.fix" class="tiny">{{ p.fix === 'safe' ? 'has a fix' : 'has a fix, but translators have to check the unit again' }}</span></li></ul></details>
+  <p v-if="row.more" class="small">{{ plural(row.more, 'additional occurrence') }} omitted.</p>
 </section>`
 };
 
@@ -82,12 +83,12 @@ export default {
   <div v-show="tab === 'issues'" class="part-body">
     <p v-if="!tool.data.tagged && issues.length" class="small">These are left in the text with tags. The lines are the ones of that text.</p>
     <p v-if="!issues.length" class="empty">Nothing found.</p>
-    <mistake v-for="r in issues" :key="r.key" :row="r"/>
+    <mistake v-for="r in issues" :key="r.key + r.text" :row="r"/>
   </div>
 
   <div v-show="tab === 'fixed'" class="part-body">
     <div v-if="tool.data.all" class="form-group">
-      <div class="radio"><label><input v-model="everything" type="radio" :value="false"> Only fixes that keep all translations</label></div>
+      <div class="radio"><label><input v-model="everything" type="radio" :value="false"> Keep the text of marked units unchanged</label></div>
       <div class="radio"><label><input v-model="everything" type="radio" :value="true"> All fixes. Translators have to check the changed units again.</label></div>
     </div>
     <p v-if="!fixed.changes.length" class="empty">There is nothing that can be fixed automatically.</p>

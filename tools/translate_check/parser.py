@@ -60,7 +60,7 @@ class Section:
 class Page:
     def __init__(self, text):
         self.text, self.sections, self.units, self.errors = text, [], [], []
-        hidden = hide(text)
+        self.hidden = hidden = hide(text)
         self.has_tags = bool(re.search(r"</?translate[ >]", hidden))
         rest = list(hidden)
         for m in pair.finditer(hidden):
@@ -95,9 +95,7 @@ def swap(text, names):
 
 # only nowiki hides translate tags from the parser
 def hide(text):
-    while m := nowiki.search(text):
-        text = text.replace(m[0], "\0" * len(m[0]))
-    return text
+    return nowiki.sub(lambda m: "\0" * len(m[0]), text)
 
 
 def pieces(text):
