@@ -26,7 +26,7 @@ rules = {
     "tvar-dollar": ("bad", "Text that looks like a variable", "The wiki replaces {} with the content of the variable, even in an amount of money. Use another name, or write the sign as &#36;.", ""),
     "tvar-label": ("bad", "Link text inside <tvar>", "Translators can't see it. Only the target goes in <tvar>.", "[[<tvar name=1>Special:MyLanguage/New project process</tvar>|new project]]"),
     "tvar-name": ("bad", "Variable name that translators can't click", "Use letters, digits, underscores, dollar signs or hyphens.", ""),
-    "heading-out": ("bad", "The = signs of a heading are outside of <translate>", "They belong inside, or translated headings don't work.", "<translate>\n== Culture ==\n</translate>"),
+    "heading-out": ("tip", "Heading marks outside of <translate>", "Including the = signs helps translators recognize a heading. Keep the tags on their own lines.", "<translate>\n== Culture ==\n</translate>"),
     "heading-line": ("bad", "Heading on the same line as <translate>", "Put the tag on its own line, or the section can't be edited and breaks in translations.", "<translate>\n== Culture ==\n</translate>"),
     "param": ("bad", "<translate> in a parameter without a name", "Give every parameter without a name its number, or the parameter breaks in languages where the text is not translated yet.", "{{Note|1=<translate>Text</translate>}}"),
     "nowrap": ("bad", "This needs <translate nowrap>", "Without it the wiki can put a <span> here, and that breaks attributes, alt text and code.", '<abbr title="<translate nowrap>Frequently asked questions</translate>">'),
@@ -40,7 +40,7 @@ rules = {
 
     "languages": ("tip", "No <languages /> on the page", "Readers can't see that there are translations. Add it at the top.", "<languages />"),
     "category": ("tip", "Category without {{#translation:}}", "With it every language gets its own category.", "[[Category:Cars{{#translation:}}]]"),
-    "outside": ("tip", "Text outside of <translate>", "Nobody can translate it. Leave it only if it is the same in every language.", ""),
+    "outside": ("tip", "Text outside of <translate>", "Check whether readers need this text translated. Keep code, names and values that must stay the same outside the tags.", ""),
     "nowrap-pre": ("tip", "Check the formatting inside <pre>", "Use <translate nowrap> if the example needs plain text. Check how it looks with an untranslated unit.", ""),
     "caption": ("tip", "Caption that can't be translated", "Put <translate> around the caption.", "[[File:Ball.png|thumb|<translate>A ball</translate>]]"),
     "alt": ("tip", "Image description outside of <translate>", "Wrap the alt text in <translate nowrap>.", "[[File:Ball.png|alt=<translate nowrap>A red ball</translate>]]"),
