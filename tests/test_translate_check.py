@@ -8,7 +8,7 @@ settings.secret_key = "test"
 from app import app
 from core import wiki
 from core.errors import Problem
-from tools.translate_check import page, parser, prepare, tool, translation
+from tools.translate_check import page, parser, prepare, targets, tool, translation
 
 meta = "https://meta.wikimedia.org"
 
@@ -86,6 +86,53 @@ A [[<tvar name=1>Special:MyLanguage/Help:Contents</tvar>|page]] in [[w:Finland|F
     def test_nowiki_copies(self):
         text = "<nowiki>a</nowiki> <nowiki>b <nowiki>a</nowiki> <translate>c</translate>"
         self.assertEqual(parser.hide(text).count("\0"), 36)
+
+    def test_comment_in_code(self):
+        code = "<syntaxhighlight lang=html>\n<!--T:1-->\n<!-- <translate nowrap>note</translate> -->\n<iframe src=\"<!--{$src|x}\">\n</syntaxhighlight>"
+        self.assertEqual(keys("<languages />\n" + code + "\n<translate>\nText\n</translate>"), [])
+        self.assertIn("comment", keys("<languages />\n<!-- <translate>note</translate> -->\n<translate>\nText\n</translate>"))
+
+    def test_link_targets(self):
+        about = {"title": "Home", "site": meta}
+        text = body("<!--T:1-->\n[[<tvar name=1>Global sysops#A</tvar>|a]] [[Old page|b]] [[<tvar name=2>mw:Manual:Hooks</tvar>|c]] [[/Sub]]")
+        checker = page.Checker(text, **about)
+        checker.run()
+        self.assertEqual(checker.asked, {(meta, "Global sysops"), (meta, "Old page"), (meta, "Home/Sub"), ("https://www.mediawiki.org", "Manual:Hooks")})
+        links = dict.fromkeys(checker.asked, True) | {(meta, "Old page"): False}
+        self.assertEqual(keys(text, links=links, **about), ["link-known"] * 3)
+        safe = fixed(text, False, links=links, **about)
+        self.assertIn("[[<tvar name=1>Special:MyLanguage/Global sysops#A</tvar>|a]] [[Old page|b]] [[<tvar name=2>mw:Special:MyLanguage/Manual:Hooks</tvar>|c]] [[/Sub]]", safe)
+        self.assertIn("Special:MyLanguage/Home/Sub</tvar>|/Sub]]", fixed(text, links=links, **about))
+
+    def test_look_up_targets(self):
+        asked = []
+
+        def api(site, **p):
+            asked.append(p["titles"])
+            if "prop" in p:
+                return {"query": {"normalized": [{"from": "global sysops", "to": "Global sysops"}], "redirects": [{"from": "GS", "to": "Global sysops"}],
+                                  "pages": [{"title": "Global sysops", "pagelanguage": "en"}, {"title": "Plain", "pagelanguage": "de"}, {"title": "Gone", "missing": True, "pagelanguage": "en"}]}}
+            return {"query": {"pages": [{"title": "Global sysops/en"}, {"title": "Plain/de", "missing": True}]}}
+
+        names = {(meta, n) for n in ("global sysops", "GS", "Plain", "Gone")}
+        targets.seen.clear()
+        with patch.object(wiki, "api", api):
+            found = targets.find(names, meta)
+            targets.find(names, meta)
+        self.assertEqual({k[1]: v for k, v in found.items()}, {"global sysops": True, "GS": True, "Plain": False, "Gone": False})
+        self.assertEqual(asked, ["GS|Gone|Plain|global sysops", "Global sysops/en|Plain/de"])
+
+        def broken(site, **p):
+            raise Problem("no")
+
+        with patch.object(wiki, "api", broken):
+            self.assertEqual(targets.find({(meta, "Other")}, meta), {})
+
+    def test_example_note(self):
+        note = "This page shows examples of translation tags. Escaped examples are left as they are."
+        text = body("Use <nowiki><translate></nowiki> and &lt;/translate>.")
+        self.assertIn(note, tool.check(text, "A", meta, None)["notes"])
+        self.assertNotIn(note, tool.check(body("Text"), "A", meta, None)["notes"])
 
     def test_leaves_alone(self):
         for text in ("[[User:A|a]]", "[[#Top|top]]", "[[phab:T1]] x", "[[:en:A|b]]", "[[Talk:A|b]]", "[https://de.wikipedia.org x]", "<code>a</code> $5"):
