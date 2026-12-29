@@ -261,6 +261,8 @@ class Checker:
             elif link and label and self.text[end:end + 2] == "]]" and scan.has_words(value[label.end():]):
                 a, b = at + v.value_start + label.end() - 1, at + v.value_end
                 self.add("tvar-label", start, end, [(a, end, close + self.text[a:b])], unit=u)
+            elif not again and half_link(value):
+                self.add("tvar-bracket", start, end, unit=u)
             if v.old:
                 name = re.sub(r"[\"'>]", "", v.name)
                 quote = '"' if re.search(r"[\s`=<]", name) or not name else ""
@@ -752,7 +754,7 @@ class Checker:
                 padded |= self.text[a:b] != self.text[a:b].strip()
                 for j in range(bisect_left(self.starts, a), bisect_left(self.starts, b)):
                     s = self.sections[j]
-                    if s.end <= b and not any(c.start < s.start < c.end for c in children):
+                    if s.end <= b and not self.in_code(s.start) and not any(c.start < s.start < c.end for c in children):
                         hit = True
             if not hit:
                 continue
@@ -854,6 +856,17 @@ def fix(text, everything=False, rounds=100, initial=None, **about):
         if (i.key, text[i.start:i.end]) in refused:
             i.edits = []
     return text, issues
+
+
+# ]] before [[, or one without the other
+def half_link(text):
+    depth = 0
+    text = re.sub(r"<(code|kbd|tt)\b[^<>]*>.*?</\1>", "", text, flags=re.S | re.I)
+    for m in re.finditer(r"\[\[|\]\]", text):
+        depth += 1 if m[0] == "[[" else -1
+        if depth < 0:
+            return True
+    return depth > 0
 
 
 # skip the whole fix if any edit overlaps
