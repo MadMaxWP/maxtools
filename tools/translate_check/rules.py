@@ -37,7 +37,8 @@ rules = {
     "list-in": ("bad", "The * or # of a list is inside <translate>", "When every item has its own tags, the sign goes before the tag. If not, the list breaks in pieces.", "* <translate>First item</translate>\n* <translate>Second item</translate>"),
     "list-gap": ("bad", "Empty line inside a list", "It splits the list in two. Remove the empty line.", ""),
     "split": ("bad", "Markup that starts in one unit and ends in another", "Every unit has to work alone. Here {} is not complete.", ""),
-    "link-lang": ("tip", "Check the language of the link target", "If the target is translatable, consider using Special:MyLanguage/. The target has not been checked.", "[[<tvar name=1>Special:MyLanguage/Help:Contents</tvar>|help pages]]"),
+    "link-lang": ("tip", "Check the language of the link target", "The target could not be checked. If it can be translated, use Special:MyLanguage/.", "[[<tvar name=1>Special:MyLanguage/Help:Contents</tvar>|help pages]]"),
+    "link-known": ("bad", "Link to a translated page without Special:MyLanguage/", "The target can be translated, but this link always opens the source language. Add Special:MyLanguage/ to it.", "[[<tvar name=1>Special:MyLanguage/Help:Contents</tvar>|help pages]]"),
 
     "languages": ("tip", "No <languages /> on the page", "Readers can't see that there are translations. Add it at the top.", "<languages />"),
     "category": ("tip", "Category without {{#translation:}}", "With it every language gets its own category.", "[[Category:Cars{{#translation:}}]]"),
