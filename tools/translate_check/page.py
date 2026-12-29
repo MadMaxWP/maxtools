@@ -20,6 +20,12 @@ others = {
     "m": "", "meta": "", "mw": "", "mediawikiwiki": "", "wmf": "", "foundation": "", "outreach": "", "wikimania": "", "species": "", "incubator": "",
     "c": "commons help", "commons": "commons help", "d": "wikidata help", "wikidata": "wikidata help",
 }
+wikis = {
+    **dict.fromkeys(("m", "meta"), "https://meta.wikimedia.org"), **dict.fromkeys(("mw", "mediawikiwiki"), "https://www.mediawiki.org"),
+    **dict.fromkeys(("wmf", "foundation"), "https://foundation.wikimedia.org"), **dict.fromkeys(("c", "commons"), "https://commons.wikimedia.org"),
+    **dict.fromkeys(("d", "wikidata"), "https://www.wikidata.org"), "outreach": "https://outreach.wikimedia.org",
+    "wikimania": "https://wikimania.wikimedia.org", "species": "https://species.wikimedia.org", "incubator": "https://incubator.wikimedia.org",
+}
 plain_name = re.compile(r"[\w$-]+\Z")
 own_language = re.compile(r"https?://[a-z-]+\.(?:m\.)?(?:wikipedia|wiktionary|wikibooks|wikinews|wikiquote|wikisource|wikiversity|wikivoyage)\.org", re.I)
 magic = re.compile(r"__[A-Z]+__|\{\{\s*(?:DEFAULTSORT|DISPLAYTITLE)\s*:[^{}]*\}\}")
@@ -38,7 +44,7 @@ class Issue:
 
 class Checker:
     # old is empty for unmarked pages and unset if the history is unknown
-    def __init__(self, text, title="", site="", spaces=None, old=None, vocabulary=((), ())):
+    def __init__(self, text, title="", site="", spaces=None, old=None, vocabulary=((), ()), links=None):
         self.text, self.title, self.site, self.old = text, title, site, old
         self.spaces = {**basic, **(spaces or {})}
         self.doc = documentation.kind(title, site, self.space(title))
@@ -46,7 +52,12 @@ class Checker:
         self.page = parser.Page(text)
         hidden = self.page.hidden
         self.hidden = hidden
-        self.plain = scan.mask(text, hidden)
+        self.blocks = scan.blocks(hidden)
+        # mask text without shifting offsets
+        self.plain = scan.hide_all(hidden, [(a, b) for a, b, _ in self.blocks])
+        self.code = [b for b in self.blocks if b[2]]
+        # which link targets can be translated, and which ones we want to know
+        self.links_known, self.asked = links or {}, set()
         self.found = []
         self.sections = self.page.sections
         self.starts = [s.start for s in self.sections]
@@ -58,7 +69,7 @@ class Checker:
         self.records = list(documentation.records(text))
         self.queries = [(n.start, n.end) for n in self.outside_nodes if n.kind == "{{" and
                         documentation.query_template.fullmatch(self.outside_view[n.start + 2:n.parts()[0][1]].strip())]
-        protected = self.generated + self.records + self.queries + [m.span() for m in scan.comment.finditer(hidden) if "<translate" in m[0]]
+        protected = self.generated + self.records + self.queries + [(a, b) for a, b, name in self.blocks if not name and "<translate" in hidden[a:b]]
         protected += [m.span() for m in parser.nowiki.finditer(text)]
         protected.sort()
         self.protected = [a for a, _ in protected]
@@ -164,9 +175,9 @@ class Checker:
                     i.edits = []
         for i in wrong:
             self.add(i.key, i.start, i.end, i.edits)
-        for m in scan.comment.finditer(self.hidden):
-            if re.search(r"</?translate[ >]", m[0]):
-                self.add("comment", *m.span())
+        for a, b, name in self.blocks:
+            if not name and re.search(r"</?translate[ >]", self.hidden[a:b]):
+                self.add("comment", a, b)
         for s in self.sections:
             if not s.units and not self.in_code(s.start) and not re.search(r"\{\{\s*#switch:\s*$", self.text[:s.start]):
                 end = s.end
@@ -193,8 +204,6 @@ class Checker:
                 self.add("nowrap", s.start, s.end, [(s.start, s.start + 11, "<translate nowrap>")])
 
     def in_code(self, at):
-        if not hasattr(self, "code"):
-            self.code = [(m.start(), m.end(), m[1].lower()) for m in scan.code.finditer(scan.comment.sub(scan.blank, self.hidden))]
         i = bisect_right(self.code, at, key=lambda block: block[0]) - 1
         if i >= 0:
             start, end, name = self.code[i]
@@ -224,7 +233,7 @@ class Checker:
                     self.add("marker-long", 0, 0)
                     break
         for m in parser.marker.finditer(self.hidden):
-            if not self.section(m.start()) and not any(a <= m.start() < b for _, a, b in self.page.errors):
+            if not self.section(m.start()) and not self.in_code(m.start()) and not any(a <= m.start() < b for _, a, b in self.page.errors):
                 self.add("marker-out", *m.span())
 
     def no_marker(self, u):
@@ -501,31 +510,54 @@ class Checker:
             self.add("category-in", at, u.start + m.end(), edits, unit=u)
         return found
 
-    # return an empty string for links that already work
+    # the new target and if we know that it can be translated, "" for links that are fine and None if we can't tell
     def target(self, target):
         name = target.strip()
+        new, where, title = self.better(name)
+        if not where or new == "":
+            return new, False
+        title = " ".join(title.partition("#")[0].replace("_", " ").split())
+        self.asked.add((where, title))
+        known = self.links_known.get((where, title))
+        if known is None:
+            return new, False
+        return (self.language_link(name) if known else ""), known
+
+    def language_link(self, name):
+        if name.startswith("/"):
+            return "Special:MyLanguage/" + self.title + name.rstrip("/")
+        if self.space(name) is not None:
+            return "Special:MyLanguage/" + name
+        wiki, _, rest = name.partition(":")
+        return f"{wiki}:Special:MyLanguage/{rest.strip()}"
+
+    # a guess, and the wiki and page to ask about
+    def better(self, name):
         if self.site == "https://www.wikidata.org" and re.fullmatch(r"(?:Q\d+|(?:Property:)?P\d+|(?:Lexeme:)?L\d+(?:-[FS]\d+)?)", name, re.I):
-            return ""
+            return "", "", ""
         if self.site == "https://www.wikifunctions.org" and re.fullmatch(r"Z\d+", name):
-            return ""
+            return "", "", ""
         if name.startswith(("#", ":")) or not name:
-            return ""
-        if name.startswith("/") or name.startswith("../"):
-            return None
+            return "", "", ""
+        if name.startswith("../"):
+            return None, "", ""
+        if name.startswith("/"):
+            return None, self.title and self.site, self.title + name.rstrip("/")
         space = self.space(name)
         if space is not None:
             if name.lower().replace("_", " ").startswith("special:mylanguage/") or space < 0 or space % 2 or space in (2, 6, 8, 10, 14, 828, 1198):
-                return ""
-            return "Special:MyLanguage/" + name if space == 12 else None
+                return "", "", ""
+            return "Special:MyLanguage/" + name if space == 12 else None, self.site, name
         wiki, _, rest = name.partition(":")
         allowed = others.get(wiki.strip().lower())
         first, colon, _ = rest.strip().partition(":")
         first = first.strip().lower().replace("_", " ")
         if allowed is None or not rest.strip() or (allowed and (not colon or first not in allowed.split())):
-            return ""
+            return "", "", ""
         if colon and (first in ("special", "user", "file", "image", "template", "category", "mediawiki", "module", "phab") or first.endswith("talk") or first in ("w", "en", "phab")):
-            return ""
-        return f"{wiki}:Special:MyLanguage/{rest.strip()}" if first == "help" and colon else None
+            return "", "", ""
+        new = f"{wiki}:Special:MyLanguage/{rest.strip()}" if first == "help" and colon else None
+        return new, wikis[wiki.strip().lower()], rest
 
     def links(self, u, view, templates):
         def in_template(at):
@@ -535,7 +567,7 @@ class Checker:
         for m in re.finditer(r"\[\[([^\[\]|\n\0\1{}<>]+)(\|[^\[\]]*)?\]\]", view):
             if in_template(m.start()):
                 continue
-            new = self.target(m[1])
+            new, sure = self.target(m[1])
             label = m[2][1:] if m[2] else m[1].strip().lstrip(":")
             start, end = u.start + m.start(), u.start + m.end()
             label = self.text[start + 2 + len(m[1]) + 1:end - 2] if m[2] else label
@@ -545,14 +577,14 @@ class Checker:
             elif new or "special:mylanguage/" in special:
                 name = new or m[1].strip()
                 edits = [(start, end, f"[[<tvar name={self.number(u)}>{name}</tvar>|{label}]]")] if label.strip() and "\0" not in m[0] else []
-                self.add("link-lang" if new else "link-target", start, end, edits, unit=u)
+                self.add("link-known" if sure else "link-lang" if new else "link-target", start, end, edits, unit=u)
         for v in u.tvars:
             before = u.raw[:v.start]
             if before.endswith("[[") and re.match(r"\s*(?:\||\]\])", u.raw[v.end:]) and not re.search(r"[\[\]{}|<>\n]", v.value):
-                new = self.target(v.value)
+                new, sure = self.target(v.value)
                 if new != "":
                     edits = [(u.start + v.value_start, u.start + v.value_end, new)] if new else []
-                    self.add("link-lang", u.start + v.start - 2, u.start + v.end, edits, unit=u, keep=True)
+                    self.add("link-known" if sure else "link-lang", u.start + v.start - 2, u.start + v.end, edits, unit=u, keep=True)
         for m in re.finditer(r"(?<!\[)\[((?:https?:)?//[^\s\[\]<>\"\0\1{}|]+)(?=[ \t\]])|(?<![\w/\[=\"'])(https?://[^\s\[\]<>\"\0\1{}|]+)", view):
             url = m[1] or m[2]
             if in_template(m.start()) or own_language.match(url):
