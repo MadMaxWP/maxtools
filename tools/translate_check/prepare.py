@@ -10,7 +10,7 @@ def run(text, **about):
     plain = checker.plain
     found = scan.nodes(plain)
     solid = [(n.start, n.end) for n in scan.outer(found)]
-    hidden = [m.span() for m in scan.comment.finditer(checker.hidden)] + [m.span() for m in scan.code.finditer(checker.hidden)]
+    hidden = [(a, b) for a, b, _ in checker.blocks]
     hidden += [m.span() for m in parser.nowiki.finditer(text)]
     hidden += [m.span() for m in scan.gallery.finditer(plain)] + checker.generated
     # keep multiline templates and files together
