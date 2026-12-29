@@ -3,8 +3,8 @@ import re
 from tools.translate_check import documentation
 
 codes = "pre|syntaxhighlight|source|math|chem|score|timeline|graph|mapframe|maplink|templatedata"
-code = re.compile(rf"""<({codes})(?=[\s>])(?:[^<>"']|"[^"]*"|'[^']*')*(?<!/)>.*?</\1\s*>""", re.S | re.I)
-comment = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
+# a comment in a code sample is part of the sample
+block = re.compile(rf"""<!--.*?(?:-->|\Z)|<({codes})(?=[\s>])(?:[^<>"']|"[^"]*"|'[^']*')*(?<!/)>.*?</\1\s*>""", re.S | re.I)
 runs = re.compile(r"\{{2,}|\}{2,}|\[\[+|\]\]+|\|")
 html = re.compile(r"<(/?)([a-z][a-z0-9]*)\b[^<>]*?(/?)>", re.I)
 shown_tvar = re.compile(r"<tvar\s+name\s*=[^<>]*>(?:<nowiki>)?[^<>]*&lt;/tvar\s*(?:>|&gt;)(?:</nowiki>)?", re.I)
@@ -35,9 +35,9 @@ def blank(m):
     return "\0" * len(m[0])
 
 
-# mask text without shifting offsets
-def mask(text, hidden):
-    return code.sub(blank, comment.sub(blank, hidden))
+# start, end and name of comments and code, comments have no name
+def blocks(hidden):
+    return [(m.start(), m.end(), (m[1] or "").lower()) for m in block.finditer(hidden)]
 
 
 class Node:
