@@ -72,6 +72,21 @@ A [[<tvar name=1>Special:MyLanguage/Help:Contents</tvar>|page]] in [[w:Finland|F
         }.items():
             self.assertEqual(fixed(before), after)
 
+    def test_half_link(self):
+        for text in ("[[<tvar name=1>A 2026]] (Kochi). [[User:B</tvar>|B]]", "see <tvar name=1>[[mw:A]</tvar>]"):
+            self.assertIn("tvar-bracket", keys(body(text)), text)
+        for text in ("<tvar name=1>[[phab:T1]]</tvar> x", "<tvar name=1><nowiki>[[</nowiki></tvar> x", "<tvar name=1><code>]]</code></tvar> x", "[[<tvar name=1>Special:MyLanguage/A</tvar>|b]]"):
+            self.assertNotIn("tvar-bracket", keys(body(text)), text)
+
+    def test_param_in_code(self):
+        text = '{{Example|a=b|<syntaxhighlight lang="js">\n// <translate nowrap>x = 1</translate>\n</syntaxhighlight>}}'
+        self.assertNotIn("param", keys("<languages />\n" + text))
+        self.assertIn("param", keys("<languages />\n{{Example|<translate>a</translate>}}"))
+
+    def test_nowiki_copies(self):
+        text = "<nowiki>a</nowiki> <nowiki>b <nowiki>a</nowiki> <translate>c</translate>"
+        self.assertEqual(parser.hide(text).count("\0"), 36)
+
     def test_leaves_alone(self):
         for text in ("[[User:A|a]]", "[[#Top|top]]", "[[phab:T1]] x", "[[:en:A|b]]", "[[Talk:A|b]]", "[https://de.wikipedia.org x]", "<code>a</code> $5"):
             self.assertEqual(keys(body(text)), [], text)
