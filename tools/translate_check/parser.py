@@ -95,7 +95,12 @@ def swap(text, names):
 
 # only nowiki hides translate tags from the parser
 def hide(text):
-    return nowiki.sub(lambda m: "\0" * len(m[0]), text)
+    if not any("<nowiki>" in m[0][8:] for m in nowiki.finditer(text)):
+        return nowiki.sub(lambda m: "\0" * len(m[0]), text)
+    # the wiki hides every copy of a match before it looks for the next one
+    while m := nowiki.search(text):
+        text = text.replace(m[0], "\0" * len(m[0]))
+    return text
 
 
 def pieces(text):
