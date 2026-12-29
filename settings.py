@@ -20,6 +20,7 @@ others = [
     ("insource", "Find pages by what is in their source.", "Global", ""),
     ("ipcheck", "Find proxies, VPNs and web hosts.", "Global", ""),
     ("nppbrowser", "Find new articles to review.", "English Wikipedia", ""),
+    ("nppdash", "Reviewers, creators, backlog drives and reports for new pages patrol.", "English Wikipedia", ""),
     ("npptech", "Charts about new pages patrol.", "English Wikipedia", ""),
     ("ruleforge", "Make, check and test abuse filters.", "Global", ""),
     ("swmtwiki", "Private wiki for cross-wiki patrollers.", "Global", ""),
