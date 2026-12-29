@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from core import wiki
 from core.errors import Problem
-from tools.translate_check import page, parser, prepare, translation
+from tools.translate_check import page, parser, prepare, targets, translation
 from tools.translate_check.rules import rules
 
 title = "Translation checker"
@@ -30,12 +30,12 @@ def run(args):
         text = args.get("text", "").replace("\r\n", "\n").rstrip()
         if not text.strip():
             raise Problem("Please paste the wikitext.")
-        return check(text, "", site or sites["meta"], None)
+        return check(text, "", site or sites["meta"], None, lookup=targets.find)
     site, name = place(args.get("page", ""), site)
     if kind == "translation":
         return translations(site, name, args.get("language", ""))
     found = load(site, name)
-    return check(found["text"], found["title"], site, found["old"], found)
+    return check(found["text"], found["title"], site, found["old"], found, targets.find)
 
 
 def place(name, site):
@@ -110,13 +110,26 @@ def read_vocabulary(query):
     return {right for g in groups for right in g.get("rights", [])}, {g["name"] for g in groups}
 
 
-def check(text, name, site, old, found=None):
+examples = re.compile(r"&lt;/?(?:translate|tvar)\b|<nowiki>[^<]*</?(?:translate|tvar)\b|<nowiki\s*/>(?:translate|late>|tvar)|\{\{\s*tag\s*\|\s*(?:translate|tvar)", re.I)
+
+
+# lookup finds out which link targets can be translated
+def check(text, name, site, old, found=None, lookup=None):
     if len(text) > most:
         raise Problem("This page is too long to check here.")
     info = spaces.get(site, {})
     about_page = {"title": name, "site": site, "spaces": info.get("names"), "old": old, "vocabulary": info.get("vocabulary", ((), ()))}
     checker = page.Checker(text, **about_page)
     issues = checker.run()
+    if lookup:
+        ready = checker
+        if not checker.page.has_tags:
+            ready = page.Checker(prepare.run(text, **about_page)[0], **about_page)
+            ready.run()
+        if ready.asked:
+            about_page["links"] = lookup(ready.asked, site)
+            checker = page.Checker(text, **about_page)
+            issues = checker.run()
     notes = []
     tagged = checker.page.has_tags or any(i.key == "tag-form" for i in issues)
     if checker.redirect:
@@ -127,6 +140,8 @@ def check(text, name, site, old, found=None):
         notes.append(f"{checker.doc}. Keep identifiers such as user rights, group names and API values unchanged. Check the surrounding instructions and labels for translation.")
     elif checker.space(name) == 10 or "{{{" in checker.plain or re.search(r"<(?:includeonly|onlyinclude)\b", checker.plain):
         notes.append("This page uses template syntax. Preview the suggested changes and test transclusion before marking it.")
+    if len(examples.findall(text)) > 1:
+        notes.append("This page shows examples of translation tags. Escaped examples are left as they are.")
     if checker.records:
         notes.append("The outside-text check skips lines identified as signed replies or contest entries.")
     # keep changes that need a fresh translation opt-in
