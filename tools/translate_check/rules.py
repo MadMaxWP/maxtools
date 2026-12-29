@@ -18,6 +18,7 @@ rules = {
     "marker-out": ("bad", "Marker outside of <translate>", "It does nothing there. Remove it, or move it back into its unit.", ""),
     "marker-lost": ("bad", "The marker of this unit was removed", "The text is the same as before. Without the marker all its translations are lost.", ""),
     "tvar-open": ("bad", "<tvar> is not closed", "Close it with </tvar> in the same unit. An empty line ends a unit too.", "[[<tvar name=1>Special:MyLanguage/Help:Contents</tvar>|help pages]]"),
+    "tvar-bracket": ("bad", "Half a link inside <tvar>", "The [[ and ]] in the variable don't match. Often </tvar> is missing after the link target, or a ] is on the wrong side of it.", "[[<tvar name=1>Special:MyLanguage/Help:Contents</tvar>|help pages]]"),
     "tvar-form": ("bad", "<tvar> without a name", "Give it a number or a short name.", "<tvar name=1>extension.json</tvar>"),
     "tvar-end": ("bad", "</tvar> without a start", "Remove it, or add the start.", ""),
     "tvar-out": ("bad", "<tvar> outside of <translate>", "It only works inside <translate>. Outside readers see the tag itself.", ""),
