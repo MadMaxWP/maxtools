@@ -28,8 +28,8 @@ const Mistake = {
   <h3>{{ row.title }} <span class="label" :class="'label-' + levels[row.level][0]">{{ levels[row.level][1] }}</span></h3>
   <p>{{ row.text }}</p>
   <pre v-if="row.example">{{ row.example }}</pre>
-  <ul class="list-unstyled places"><li v-for="(p, i) in row.places.slice(0, open)" :key="i"><span v-if="p.line" class="small">Line {{ num(p.line) }}</span> <span class="mono small">{{ p.text }}</span> <span v-if="p.fix" class="tiny">{{ p.fix === 'safe' ? 'has a fix' : 'has a fix, but translators have to check the unit again' }}</span></li></ul>
-  <details v-if="row.places.length > open"><summary>{{ plural(row.places.length - open, 'more place') }}</summary><ul class="list-unstyled places"><li v-for="(p, i) in row.places.slice(open)" :key="i"><span class="small">Line {{ num(p.line) }}</span> <span class="mono small">{{ p.text }}</span> <span v-if="p.fix" class="tiny">{{ p.fix === 'safe' ? 'has a fix' : 'has a fix, but translators have to check the unit again' }}</span></li></ul></details>
+  <ul class="list-unstyled places"><li v-for="(p, i) in row.places.slice(0, open)" :key="i"><span v-if="p.line" class="small">Line {{ num(p.line) }}</span> <span class="mono small">{{ p.text }}</span> <template v-if="p.fix"><span class="label label-success">Has a fix</span> <span v-if="p.fix !== 'safe'" class="tiny">translators have to check the unit again</span></template></li></ul>
+  <details v-if="row.places.length > open"><summary>{{ plural(row.places.length - open, 'more place') }}</summary><ul class="list-unstyled places"><li v-for="(p, i) in row.places.slice(open)" :key="i"><span class="small">Line {{ num(p.line) }}</span> <span class="mono small">{{ p.text }}</span> <template v-if="p.fix"><span class="label label-success">Has a fix</span> <span v-if="p.fix !== 'safe'" class="tiny">translators have to check the unit again</span></template></li></ul></details>
   <p v-if="row.more" class="small">{{ plural(row.more, 'additional occurrence') }} omitted.</p>
 </section>`
 };
