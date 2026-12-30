@@ -50,7 +50,6 @@ legend { margin-bottom: 5px; border: 0; font-size: 14px; font-weight: bold; }
 .head h2 { margin: 0; }
 .filters { display: flex; flex-wrap: wrap; gap: 10px; }
 .head .form-control, .filters select { width: 220px; }
-.find { max-width: 450px; }
 .part-body .filters { margin: 10px 0; }
 .part-body .filters input { flex: 1; min-width: 180px; }
 .loading { width: 26px; height: 26px; margin: 25px auto; border: 3px solid #ddd; border-top-color: #337ab7; border-radius: 50%; animation: turn .8s linear infinite; }

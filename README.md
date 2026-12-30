@@ -19,7 +19,7 @@ Tests: `python -m unittest discover tests`
 | --- | --- |
 | a tool | make a folder in `tools` or `reports` with `tool.py` and `page.js`, copy `tools/xwikiness` to start |
 | an API | add a file in `api`, copy `api/ip_range.py` to start |
-| a bot | add it to `bots` in `settings.py`, its jobs are read from the `task_status` table |
+| a bot | add it to `bots` in `settings.py` |
 | a link to another tool | add it to `others` in `settings.py` |
 
 New tools and APIs show up by themselves.

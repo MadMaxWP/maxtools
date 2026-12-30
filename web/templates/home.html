@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block main %}
 {% for name, list in groups if list %}
-<h2>{{ name }}</h2>
+<h2 id="{{ name|lower|replace(" ", "-") }}">{{ name }}</h2>
 <ul class="list-group">
   {% for t in list %}
   <li class="list-group-item"><a href="{{ t.url }}">{{ t.title }}</a>{% set notes = [t.where, t.note, "login needed" if t.login and not user]|select|join(", ") %}{% if notes %} <span class="small">{{ notes }}</span>{% endif %}<p class="small">{{ t.about }}</p></li>

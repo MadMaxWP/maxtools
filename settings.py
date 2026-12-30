@@ -8,7 +8,7 @@ admins = ["Max"]
 blocked = []
 
 # a folder for each, in the order of the first page
-sections = {"tools": "Tools", "reports": "Reports", "bots": "Bots"}
+sections = {"tools": "Tools", "reports": "Reports"}
 
 # other tools on the first page: name, what it does, which wikis, note
 others = [
@@ -26,8 +26,12 @@ others = [
     ("swmtwiki", "Private wiki for cross-wiki patrollers.", "Global", ""),
 ]
 
-# tool account of each bot
-bots = {"baranbot": "DreamRimmer bot", "galaxybots": "DreamRimmer bot II", "barantask": "DreamRimmer bot III"}
+# my bots, each has its own page with its tasks: tool, name, what it does, which wikis
+bots = [
+    ("baranbot", "DreamRimmer bot", "Statistics, charts, archiving, redirect patrol and Discord bots.", "English Wikipedia, Meta-Wiki, Commons"),
+    ("galaxybots", "DreamRimmer bot II", "Reports about drafts, proposed deletions and the database.", "English Wikipedia"),
+    ("barantask", "DreamRimmer bot III", "Cleans the sandbox.", "Turkish Wikipedia"),
+]
 
 source_url = "https://github.com/MadMaxWP/maxtools"
 user_agent = "maxtools (https://maxtools.toolforge.org; " + source_url + ")"

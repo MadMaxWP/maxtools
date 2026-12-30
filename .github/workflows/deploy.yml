@@ -25,7 +25,7 @@ jobs:
           python -m unittest discover tests
       - name: js
         run: |
-          for f in $(find web tools reports bots -name '*.js'); do cp "$f" /tmp/check.mjs && node --check /tmp/check.mjs || { echo "$f"; exit 1; }; done
+          for f in $(find web tools reports -name '*.js'); do cp "$f" /tmp/check.mjs && node --check /tmp/check.mjs || { echo "$f"; exit 1; }; done
 
   deploy:
     needs: check
