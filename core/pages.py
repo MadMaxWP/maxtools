@@ -85,7 +85,7 @@ def home():
         key=lambda t: t["title"].lower(),
     )) for folder, name in settings.sections.items()]
     others = [{"url": f"https://{name}.toolforge.org/", "title": name, "about": about, "where": on, "note": note} for name, about, on, note in settings.others]
-    bots = [{"url": f"https://{tool}.toolforge.org/", "title": name, "about": about, "where": on} for tool, name, about, on in settings.bots]
+    bots = [{"url": f"https://{tool}.toolforge.org/", "title": name} for tool, name in settings.bots.items()]
     groups.insert(1, ("Other tools", others))
     groups.append(("Bots", bots))
     return render_template("home.html", groups=groups)

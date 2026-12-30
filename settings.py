@@ -26,12 +26,8 @@ others = [
     ("swmtwiki", "Private wiki for cross-wiki patrollers.", "Global", ""),
 ]
 
-# my bots, each has its own page with its tasks: tool, name, what it does, which wikis
-bots = [
-    ("baranbot", "DreamRimmer bot", "Statistics, charts, archiving, redirect patrol and Discord bots.", "English Wikipedia, Meta-Wiki, Commons"),
-    ("galaxybots", "DreamRimmer bot II", "Reports about drafts, proposed deletions and the database.", "English Wikipedia"),
-    ("barantask", "DreamRimmer bot III", "Cleans the sandbox.", "Turkish Wikipedia"),
-]
+# my bots, each has its own page with its tasks
+bots = {"baranbot": "DreamRimmer bot", "galaxybots": "DreamRimmer bot II", "barantask": "DreamRimmer bot III"}
 
 source_url = "https://github.com/MadMaxWP/maxtools"
 user_agent = "maxtools (https://maxtools.toolforge.org; " + source_url + ")"

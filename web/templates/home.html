@@ -4,7 +4,7 @@
 <h2 id="{{ name|lower|replace(" ", "-") }}">{{ name }}</h2>
 <ul class="list-group">
   {% for t in list %}
-  <li class="list-group-item"><a href="{{ t.url }}">{{ t.title }}</a>{% set notes = [t.where, t.note, "login needed" if t.login and not user]|select|join(", ") %}{% if notes %} <span class="small">{{ notes }}</span>{% endif %}<p class="small">{{ t.about }}</p></li>
+  <li class="list-group-item"><a href="{{ t.url }}">{{ t.title }}</a>{% set notes = [t.where, t.note, "login needed" if t.login and not user]|select|join(", ") %}{% if notes %} <span class="small">{{ notes }}</span>{% endif %}{% if t.about %}<p class="small">{{ t.about }}</p>{% endif %}</li>
   {% endfor %}
 </ul>
 {% endfor %}
